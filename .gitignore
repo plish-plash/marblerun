@@ -1,0 +1,6 @@
+# generated meshes (rebuild with: python -m marblerun build)
+stl/
+# render mesh cache
+cache/
+__pycache__/
+*.pyc

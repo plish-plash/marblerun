@@ -1,0 +1,123 @@
+"""Large effect pieces (stl/features/). Same frame as track: inlet at (0, 0)
+heading +Y, underside at z = 0, outlet floor 1u up.
+"""
+import numpy as np
+
+from ..config import CELL, HU, CH_R, HALF_W, WALL_H, STEP, END_GAP, S2
+from ..registry import Shape, generator
+from ..sdf import mx, mn, box, prof_open, prof_gable, cut_sockets, socket
+
+E = END_GAP
+
+
+@generator(folder='features')
+def helix() -> Shape:
+    """3 x 3 cells, 7u / 1u. A full 360 degree loop.
+
+    Inlet (0, 0) runs straight, then loops right-handed about (40, 60) and leaves
+    under the inlet line at (0, 120), so the outlet is in line with the inlet.
+    """
+    R = 40.0; L = 120.0; rise = 6 * HU - STEP
+    Lt = 60 + 2 * np.pi * R + 60
+    fl = lambda s: HU + rise * (1 - s / Lt)
+
+    def f(X, Y, Z):
+        yc = np.clip(Y, 0, L)
+        f1 = fl(np.minimum(yc, 60)); f2 = fl(60 + 2 * np.pi * R + np.maximum(yc, 60) - 60)
+        a = np.mod(np.arctan2(Y - 60, 40 - X), 2 * np.pi)
+        fc = fl(60 + R * a)
+        u = np.hypot(X - 40, Y - 60) - R
+        b1 = mx(np.abs(X) - HALF_W, E - Y, Y - 60, -Z, Z - f1 - WALL_H)
+        b2 = mx(np.abs(X) - HALF_W, 60 - Y, Y - (L - E), -Z, Z - f2 - WALL_H)
+        bc = mx(np.abs(u) - HALF_W, -Z, Z - fc - WALL_H)
+        c1 = np.maximum(prof_gable(X, Z - f1 - CH_R, 4.0), Y - 60)
+        c2 = np.maximum(prof_gable(X, Z - f2 - CH_R, 4.0), 60 - Y)
+        cc = prof_gable(u, Z - fc - CH_R, 4.0)
+        d = np.maximum(mn(b1, b2, bc), -mn(c1, c2, cc))
+        return cut_sockets(d, X, Y, Z, [0, 40, 80], [20, 60, 100])
+    return Shape(f, (-HALF_W, 40 + R + HALF_W, 0, L, 0, HU + rise + WALL_H), 0.6)
+
+
+# underside height of each vortex_funnel cell, in u: rows run y = 20, 60, 100,
+# columns x = 0, 40, 80. Only the tunnel column reaches the table.
+VF_LEVELS = np.array([[5, 5, 5],
+                      [5, 0, 5],
+                      [5, 0, 5]])
+
+
+@generator(folder='features')
+def vortex_funnel() -> Shape:
+    """3 x 3 cells, 8u / 1u. Marbles spiral round a bowl and drop through the middle.
+
+    The inlet at (0, 0) runs tangent into a bowl centred on (40, 60). Marbles
+    leave through the throat and a tunnel to (40, 120).
+
+    The underside is stepped to save plastic (see VF_LEVELS): only the tunnel
+    column reaches the table, and the other cells sit 5u up with their own
+    sockets. It needs supports to print.
+    """
+    cx, cy = 40.0, 60.0
+    RT, RB, ZR, K = 11.5, 52.0, 61.0, 325.0     # throat radius, bowl radius, rim height, bowl curvature
+    zin0 = 8 * HU - STEP
+    zb40 = ZR - K * (1 / 40.0 - 1 / RB)
+
+    def f(X, Y, Z):
+        r = np.hypot(X - cx, Y - cy)
+        ft = HU + 0.12 * (120 - np.clip(Y, 48, 120))
+        zin = zin0 - (zin0 - zb40) * np.clip(Y, 0, 60) / 60.0
+        cyl = mx(r - (RB + 3.5), -Z, Z - (ZR + 12))
+        inl = mx(np.abs(X) - HALF_W, E - Y, Y - 60, -Z, Z - zin - WALL_H)
+        out = mx(np.abs(X - cx) - HALF_W, 60 - Y, Y - (120 - E), -Z, Z - ft - WALL_H)
+        rr = np.maximum(r, RT)
+        zb = ZR - K * (1 / rr - 1 / RB)
+        sl = K / rr ** 2
+        bowl = mx(r - RB, RT - r, (zb - Z) / np.sqrt(1 + sl * sl))
+        # throat: a shaft whose floor is the tunnel's round trough, carried back to
+        # the far wall and rising toward it, so a marble always rolls into the tunnel
+        ftt = np.where(Y < cy, ft + 0.13 * (cy - Y), ft)
+        ax = np.abs(X - cx); a0 = CH_R * S2
+        trough = np.where(ax < a0, CH_R - np.sqrt(np.maximum(CH_R ** 2 - ax ** 2, 0)), CH_R - a0 + (ax - a0))
+        shaft = np.maximum(r - RT, (ftt + trough - Z) * S2)
+        chan = np.maximum(prof_open(X, Z - zin - CH_R), Y - 62)
+        tun = np.maximum(prof_gable(X - cx, Z - ft - CH_R, 3.0), cy - Y)
+        d = np.maximum(mn(cyl, inl, out), -mn(bowl, shaft, chan, tun))
+        # stepped underside: each cell sits at its own grid height, hollowing out the bowl
+        i = np.clip(np.round(X / CELL), 0, 2).astype(int)
+        j = np.clip(np.floor(Y / CELL), 0, 2).astype(int)
+        d = np.maximum(d, VF_LEVELS[j, i] * HU - Z)
+        for sj, sy in enumerate([20, 60, 100]):
+            for si, sx in enumerate([0, 40, 80]):
+                z0 = VF_LEVELS[sj, si] * HU     # (clip the socket's lead-in cone below its level)
+                d = np.maximum(d, -np.maximum(socket(X, Y, Z, sx, sy, z0), z0 - 1 - Z))
+        return d
+    return Shape(f, (cx - RB - 3.5, cx + RB + 3.5, 0, 120, 0, zin0 + WALL_H), 0.6)
+
+
+HP_FALL, HP_SIDE = 0.14, 0.03     # hopper tray slope toward the exit (+Y) and toward the left wall
+
+
+@generator(folder='features')
+def hopper() -> Shape:
+    """3 x 2 cells. Holds about a dozen marbles and releases them single file.
+
+    Pour marbles in, or feed a track into the notch at (80, 0), which is 4u high.
+    They leave at (0, 80), 1u high.
+    """
+    n = np.array([36.5, 87.0]); n /= np.linalg.norm(n)
+
+    def f(X, Y, Z):
+        body = box(X, Y, Z, -CELL / 2 + E, 2.5 * CELL - E, E, 80 - E, 0, 40.0)
+        diag = (X - 9.5) * n[0] + (Y - 76.5) * n[1]
+        tray2 = mx(-CH_R - X, X - 96.5, 3.5 - Y, diag)
+        tray2 = np.minimum(tray2, mx(np.abs(X) - CH_R, Y - 81, 3.5 - Y))
+        # Tilt mostly toward the exit, only a little toward the left wall. A marble in
+        # the exit lane then pushes harder than one sliding down the diagonal wall, so
+        # when the two meet at the exit the lane marble usually wins instead of the
+        # pair wedging (the old 0.10 / 0.10 tilt balanced them almost exactly).
+        pz = HU + HP_FALL * (80 - Y) + HP_SIDE * (X + CH_R)
+        tray = np.maximum(tray2, pz - Z)
+        groove = np.maximum(prof_open(X, Z - (HU + HP_FALL * (80 - Y)) - CH_R), 40 - Y)
+        notch = np.maximum(prof_open(X - 80, Z - (4 * HU - STEP) - CH_R), Y - 6)
+        d = np.maximum(body, -mn(tray, groove, notch))
+        return cut_sockets(d, X, Y, Z, [0, 40, 80], [20, 60])
+    return Shape(f, (-CELL / 2, 2.5 * CELL, 0, 80, 0, 40.0), 0.6)
