@@ -52,19 +52,26 @@ def peg(X, Y, Z, cx, cy, z0):
 
 
 def socket(X, Y, Z, cx, cy, z0=0.0):
-    """Socket cavity opening downward at z0, with a lead-in chamfer. Subtract it."""
+    """Socket cavity opening downward at z0, with a lead-in chamfer. Subtract it.
+
+    The cavity stops 1 mm below z0, so a socket in a raised underside does not
+    cut into anything underneath it (the lead-in cone would otherwise widen
+    without limit below its opening)."""
     rho = np.hypot(X - cx, Y - cy)
     zz = Z - z0
     cyl = np.maximum(rho - SOCK_R, zz - SOCK_D)
     cone = np.maximum((rho - SOCK_R - (0.6 - zz)) * S2, zz - 0.6)
-    return np.minimum(cyl, cone)
+    return np.maximum(np.minimum(cyl, cone), -1.0 - zz)
 
 
-def cut_sockets(d, X, Y, Z, xs, ys):
-    """Subtract a socket at every (x, y) combination of xs and ys."""
+def cut_sockets(d, X, Y, Z, xs, ys, z0=0.0):
+    """Subtract a socket at every (x, y) combination of xs and ys.
+
+    z0 is the height of the underside the sockets open from: a number, or a
+    function z0(x, y) for a part whose underside is stepped."""
     for sx in xs:
         for sy in ys:
-            d = np.maximum(d, -socket(X, Y, Z, sx, sy))
+            d = np.maximum(d, -socket(X, Y, Z, sx, sy, z0(sx, sy) if callable(z0) else z0))
     return d
 
 

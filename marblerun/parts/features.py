@@ -5,7 +5,7 @@ import numpy as np
 
 from ..config import CELL, HU, CH_R, HALF_W, WALL_H, STEP, END_GAP, S2
 from ..registry import Shape, generator
-from ..sdf import mx, mn, box, prof_open, prof_gable, cut_sockets, socket
+from ..sdf import mx, mn, box, prof_open, prof_gable, cut_sockets
 
 E = END_GAP
 
@@ -85,11 +85,8 @@ def vortex_funnel() -> Shape:
         i = np.clip(np.round(X / CELL), 0, 2).astype(int)
         j = np.clip(np.floor(Y / CELL), 0, 2).astype(int)
         d = np.maximum(d, VF_LEVELS[j, i] * HU - Z)
-        for sj, sy in enumerate([20, 60, 100]):
-            for si, sx in enumerate([0, 40, 80]):
-                z0 = VF_LEVELS[sj, si] * HU     # (clip the socket's lead-in cone below its level)
-                d = np.maximum(d, -np.maximum(socket(X, Y, Z, sx, sy, z0), z0 - 1 - Z))
-        return d
+        return cut_sockets(d, X, Y, Z, [0, 40, 80], [20, 60, 100],
+                           z0=lambda sx, sy: VF_LEVELS[int(sy // CELL), int(sx // CELL)] * HU)
     return Shape(f, (cx - RB - 3.5, cx + RB + 3.5, 0, 120, 0, zin0 + WALL_H), 0.6)
 
 
