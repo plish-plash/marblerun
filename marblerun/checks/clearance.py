@@ -168,7 +168,10 @@ SW_OUTS = {'left': (-44, -36, 19), 'right': (36, 44, 19)}
 @check('switch', 'tracks')
 def switch(verbose):
     bb = MC.switch_tile().bbox
-    out = []
+    # the rocker must swing freely: no part of the tile may enter its swept volume
+    out = [sweep_interference('rocker vs tile over the full swing', SWITCH.sdf(only='tile'),
+                              lambda q: SWITCH.sdf(q, only='rocker'), np.linspace(*SWITCH.motion, 25),
+                              (-32, 32, 26, 86, 14, 34), tol=0.05, h=0.25)]
     # nose guidance (arms removed so they don't block the ball)
     for psi, closed, open_ in ((-MC.SW_SWING, 'left', 'right'), (MC.SW_SWING, 'right', 'left')):
         r, _, _ = ball_run(f'nose closes {closed} branch', SWITCH.sdf(psi, variant=True), bb, 120, (0, 2, 31.4),

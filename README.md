@@ -202,7 +202,7 @@ Everything was also checked digitally:
 - A 16 mm ball clears the whole lift path and can travel from inlet to outlet through every track.
 - The demo loop closes.
 - The switch only releases a ball once the rocker has fully flipped.
-- The trays and the wheel do not collide with their frames through their motion.
+- The switch rocker, the trays and the wheel do not collide with their frames through their motion.
 - The tray stops the ball at the gate at rest and releases it when tipped.
 
 Friction, bounce and timing are not simulated, so the mechanisms are the parts most likely to need tuning.
