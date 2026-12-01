@@ -6,8 +6,8 @@
     python -m marblerun make riser --width 2 --length 3 --height 5
     python -m marblerun make track_straight --length 3 --drop 2
     python -m marblerun make riser --help            # options for one generator
-    python -m marblerun check lift                   # lift simulation
-    python -m marblerun check tracks                 # ball clearance through the special parts
+    python -m marblerun check                        # every check, PASS/FAIL (exit status 1 on failure)
+    python -m marblerun check vortex switch          # named groups; suites: tracks, lift (--list for all)
     python -m marblerun render                       # regenerate every image in images/
     python -m marblerun render mechanisms            # one set: demo, base, track, features, mechanisms, lift
 """
@@ -82,8 +82,10 @@ def main(argv=None):
     b.add_argument('names', nargs='*', help='file names, wildcard patterns or folder names (default: all)')
     b.add_argument('--out', default=STL_DIR, help='output root (default: stl/)')
     _add_make(sub)
-    c = sub.add_parser('check', help='run geometry checks')
-    c.add_argument('which', choices=['lift', 'tracks'])
+    c = sub.add_parser('check', help='run geometry checks (PASS/FAIL; exit status 1 on failure)')
+    c.add_argument('names', nargs='*', help='suites (tracks, lift) or groups such as vortex, switch (default: all)')
+    c.add_argument('-v', '--verbose', action='store_true', help='show step-by-step progress and timings')
+    c.add_argument('--list', action='store_true', help='list the check groups and exit')
     r = sub.add_parser('render', help='render preview images')
     r.add_argument('which', nargs='?', default='all',
                    choices=['all', 'demo', 'base', 'track', 'features', 'mechanisms', 'lift'],
@@ -102,10 +104,17 @@ def main(argv=None):
         except ValueError as e:
             sys.exit(f'error: {e}')
     elif a.cmd == 'check':
-        if a.which == 'lift':
-            from .checks import lift_sim; lift_sim.main()
-        else:
-            from .checks import clearance; clearance.main()
+        from . import checks
+        if a.list:
+            checks.groups_for([])
+            for suite, groups in checks.SUITES.items():
+                print(f'{suite}: {" ".join(groups)}')
+            return
+        try:
+            ok = checks.run_checks(a.names, a.verbose)
+        except KeyError as e:
+            sys.exit(f'error: {e.args[0]}')
+        sys.exit(0 if ok else 1)
     elif a.cmd == 'render':
         from . import render
         render.images(a.which)

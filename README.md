@@ -166,13 +166,15 @@ Heights and drops accept fractions, but whole units keep everything on the heigh
 
 ### Checks and previews
 ```
-python -m marblerun check lift     # base/tower fit, plus a ball carried through the lift by the turning screw
+python -m marblerun check          # every check below (about 8 minutes, mostly the lift simulation)
 python -m marblerun check tracks   # a ball rolls through every special part; moving parts clear their frames
+python -m marblerun check lift     # base/tower fit, plus a ball carried through the lift by the turning screw
+python -m marblerun check vortex switch   # just the named parts (--list shows them; -v shows progress)
 python -m marblerun render         # regenerate every image in images/ (about 25 seconds)
 python -m marblerun render demo    # just the demo loop; also prints its parts list
 python -m marblerun render track   # just one category: base, track, features, mechanisms or lift
 ```
-Run `render` after changing any part so the images stay in sync. The category images and their assemblies are defined in [render.py](marblerun/render.py). Meshes are cached in `cache/`, and the cache is rebuilt automatically whenever the geometry code changes.
+Each check prints PASS or FAIL with what it measured, and `check` exits with status 1 if anything fails. Run the checks for the parts you changed, then `render` so the images stay in sync. The category images and their assemblies are defined in [render.py](marblerun/render.py). Meshes are cached in `cache/`, and the cache is rebuilt automatically whenever the geometry code changes.
 
 ### How the code is organised
 | File | Contents |

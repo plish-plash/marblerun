@@ -9,20 +9,23 @@
 import numpy as np
 from scipy import ndimage as ndi
 
+from . import Result, check
 from ..parts import lift as L
 from ..parts.track import straight_tile
 
 
-def interference():
+@check('lift', 'lift')
+def interference(verbose=False):
     ax = [np.arange(a, b, 0.4, dtype=np.float32) for a, b in ((-40, 22), (-22, 22), (28, 45))]
     X, Y, Z = np.meshgrid(*ax, indexing='ij', sparse=True)
     ov = (L.lift_base().sdf(X, Y, Z) < -0.05) & (L.lift_tower().sdf(X, Y, Z) < -0.05)
     n = int(np.broadcast_to(ov, tuple(len(a) for a in ax)).sum())
-    print(f'base/tower overlapping voxels: {n}')
+    return [Result('base and tower do not overlap', n == 0, f'{n} overlapping voxels')]
 
 
-def simulate(thr=7.9, h=0.5):
-    """thr: ball radius minus a little slack, mm."""
+@check('lift', 'lift')
+def simulate(verbose=False, thr=7.9, h=0.5):
+    """The screw carries a ball from the inlet to the outlet track. thr: ball radius minus a little slack, mm."""
     ax = [np.arange(a, b + h, h, dtype=np.float32) for a, b in ((-14, 14), (-45, 45), (26, 192))]
     X, Y, Z = np.meshgrid(*ax, indexing='ij', sparse=True)
     shape = tuple(len(a) for a in ax)
@@ -80,20 +83,13 @@ def simulate(thr=7.9, h=0.5):
         if not F[i]:
             r = nearest(F, i)
             if r is None:
-                print(deg, 'JAM at', pos(i)); break
+                return [Result('screw carries a ball to the outlet', False, f'jammed at {pos(i)}, screw at {deg} deg')]
             i, jump = r; maxjump = max(maxjump, jump); note = f'pushed {jump:.1f}'
         i = settle(F, i)
         p = pos(i)
-        print(f'{deg:5d}  x={p[0]:5.1f} y={p[1]:6.1f} z={p[2]:6.1f}  {note}', flush=True)
+        if verbose:
+            print(f'      {deg:5d}  x={p[0]:5.1f} y={p[1]:6.1f} z={p[2]:6.1f}  {note}', flush=True)
         if p[1] > 40:
-            print('DELIVERED to outlet track'); break
-    print('max push per step (mm):', maxjump)
-
-
-def main():
-    interference()
-    simulate()
-
-
-if __name__ == '__main__':
-    main()
+            return [Result('screw carries a ball to the outlet', True,
+                           f'delivered after {(deg + 360) / 360:.1f} turns; max push per step {maxjump:.1f} mm')]
+    return [Result('screw carries a ball to the outlet', False, f'not delivered; ball at {pos(i)}')]
