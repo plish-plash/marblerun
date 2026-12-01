@@ -2,7 +2,7 @@
 
 Tiles use the track frame: inlet at (0, 0) heading +Y, underside at z = 0. The
 loose moving pieces are modelled in their own frames, given in each docstring.
-The *_assembly helpers pose a moving piece in its tile, for clearance checks.
+How each one sits in its tile is defined in assemblies.py.
 """
 from typing import Annotated, Literal
 
@@ -81,21 +81,6 @@ def switch_rocker(tails: Annotated[bool, 'include the turnstile arms'] = True) -
         d = mx(p, -Z, Z - H, (p + 0.4 - Z) * S2)
         return np.maximum(d, -(r - 2.8))
     return Shape(f, (-26, 26, -28, 10, 0, H), 0.3)
-
-
-def switch_assembly(psi, tails=True):
-    """SDF of switch_tile with the rocker on its pin, turned by psi radians."""
-    ft = switch_tile().sdf; fr = switch_rocker(tails).sdf
-    nn = np.hypot(SW_SLOPE, 1.0); ny, nz = SW_SLOPE / nn, 1 / nn
-    c, s = np.cos(psi), np.sin(psi)
-
-    def f(X, Y, Z):
-        qy, qz = Y - SW_PY, Z - _sw_floor(SW_PY)
-        zl = qy * ny + qz * nz - 0.6
-        yl = qy * nz - qz * ny
-        xr, yr = X * c + yl * s, -X * s + yl * c
-        return np.minimum(ft(X, Y, Z), fr(xr, yr, zl))
-    return f
 
 
 # --- axle -------------------------------------------------------------------

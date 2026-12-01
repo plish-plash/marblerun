@@ -16,8 +16,9 @@ Layout:
     registry.py  Shape, the @generator decorator and the registry
     parts/       the generators, one module per stl/ subfolder
     catalog.py   the list of standard parts
+    assemblies.py  parts posed together (mechanisms, lift, baseplates), shared by checks and renders
     checks/      geometry checks (lift simulation, ball clearance)
-    render.py    preview images (demo loop, part sheets)
+    render.py    preview images (demo loop, one image per part category)
 """
 import os
 import time

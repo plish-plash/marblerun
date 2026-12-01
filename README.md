@@ -180,6 +180,7 @@ Run `render` after changing any part so the images stay in sync. The category im
 | [config.py](marblerun/config.py) | Shared dimensions: grid, height unit, marble, track cross-section, peg/socket fit, marble mass. Changing one here changes every part. |
 | [parts/](marblerun/parts/) | The generators, one module per `stl/` folder. Part-specific dimensions (lift height `OUT_U`, screw pitch, motor pocket, switch and tipper geometry) are constants at the top of each module. |
 | [catalog.py](marblerun/catalog.py) | The standard set: file name, generator and parameters for each part `build` makes |
+| [assemblies.py](marblerun/assemblies.py) | Parts posed together: the switch, paddle wheel, tipper, seesaw, lift and joined baseplates. Each moving part's pose is a function of its motion (rocker angle, tray tilt, ...). The checks and the images both use these. |
 | [sdf.py](marblerun/sdf.py) | Shape primitives: boxes, rounded rectangles, pegs, sockets, channel profiles |
 | [registry.py](marblerun/registry.py) | `Shape`, the `@generator` decorator and the generator registry |
 | [mesh.py](marblerun/mesh.py) | Marching cubes and the STL writer |

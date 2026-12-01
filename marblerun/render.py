@@ -19,7 +19,8 @@ from PIL import Image
 from . import ROOT, catalog_entry, shape
 from .config import CELL, HU
 from .mesh import mesh
-from .parts import lift as L, mechanisms as MC
+from .assemblies import ASSEMBLIES
+from .parts import lift as L
 
 PKG = os.path.dirname(os.path.abspath(__file__))
 IMAGES = os.path.join(ROOT, 'images')
@@ -132,9 +133,9 @@ def demo(sequence=DEMO_SEQUENCE):
         pos = pos + R @ np.array(info['exit']); head += info['turn']; floor -= HU * info['drop']
     print('loop ends at', pos, 'heading', head % 360, 'floor', floor,
           f'(lift inlet: (0, -20), heading 90, floor {L.IN_U * HU})')
-    for nm, col, t in (('lift_base', (110, 150, 215), (0, 0, 0)), ('lift_tower', (225, 225, 232), (0, 0, 0)),
-                       ('lift_screw', (240, 130, 50), (L.AX, 0, L.Z_SEAT))):
-        v, n = place(*load(nm), t=t); items.append((v, n, col)); bom[nm] += 1
+    items += assembly('lift')
+    for m in ASSEMBLIES['lift'].members:
+        bom[m.part] += 1
     cells |= {(-1, -1), (-1, 0), (-1, 1), (0, 0)}
     ci = [c[0] for c in cells]; cj = [c[1] for c in cells]
     for a in range(min(ci), max(ci) + 1, 4):
@@ -151,8 +152,8 @@ def demo(sequence=DEMO_SEQUENCE):
 
 # --- category images ----------------------------------------------------------
 # Every panel in an image is drawn at the same scale, so sizes compare directly.
-GOLD, BLUE, ORANGE = (235, 180, 60), (95, 135, 205), (225, 110, 50)
-LIFT_BLUE, LIFT_GREY, PLATE = (110, 150, 215), (225, 225, 232), (95, 100, 110)
+COLORS = dict(part=(235, 180, 60), moving=(95, 135, 205), axle=(225, 110, 50), plate=(95, 100, 110),
+              lift_base=(110, 150, 215), lift_tower=(225, 225, 232))
 
 
 def pose(v, n, R, t):
@@ -161,48 +162,13 @@ def pose(v, n, R, t):
     return v @ R.T + np.asarray(t, dtype=np.float32), n @ R.T
 
 
-def part(name, col=GOLD):
-    return (*load(name), col)
+def part(name, color='part'):
+    return (*load(name), COLORS[color])
 
 
-def switch_assembly(psi=-MC.SW_SWING):
-    """switch_tile with switch_rocker on its pin, turned by psi (the inverse of MC.switch_assembly)."""
-    nn = np.hypot(MC.SW_SLOPE, 1.0); ny, nz = MC.SW_SLOPE / nn, 1 / nn
-    c, s = np.cos(psi), np.sin(psi)
-    R2 = np.array([[1, 0, 0], [0, nz, ny], [0, -ny, nz]])
-    R = R2 @ np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
-    t = np.array([0, MC.SW_PY, MC._sw_floor(MC.SW_PY)]) + R2 @ np.array([0, 0, 0.6])
-    return [part('switch_tile'), (*pose(*load('switch_rocker'), R, t), BLUE)]
-
-
-def tipper_assembly(tray='tipper_tray_3', deg=np.degrees(MC.TP_REST)):
-    """tipper_frame with a tray on its axle, tilted deg (as in checks/clearance.py)."""
-    c, s = np.cos(np.radians(deg)), np.sin(np.radians(deg))
-    R = [[1, 0, 0], [0, c, s], [0, -s, c]]
-    return [part('tipper_frame'), (*pose(*load(tray), R, (0, MC.TP_YP, MC.TP_ZP)), BLUE),
-            (*place(*load('axle_pin'), t=(0, MC.TP_YP, MC.TP_ZP - 1.5)), ORANGE)]
-
-
-def paddle_assembly(ang=0.0):
-    """paddle_tile with the wheel on its axle (as in checks/clearance.py)."""
-    za = HU + (2 * HU - 0.6) / 2 + MC.PW_AX
-    c, s = np.cos(ang), np.sin(ang)
-    R = [[0, 0, 1], [c, -s, 0], [s, c, 0]]
-    return [part('paddle_tile'), (*pose(*load('paddle_wheel'), R, (-9.0, 40, za)), BLUE),
-            (*place(*load('axle_pin'), t=(0, 40, za - 1.5)), ORANGE)]
-
-
-def lift_assembly():
-    return [part('lift_base', LIFT_BLUE), part('lift_tower', LIFT_GREY),
-            (*place(*load('lift_screw'), t=(L.AX, 0, L.Z_SEAT)), ORANGE)]
-
-
-def baseplate_assembly():
-    """Two baseplates joined by a clip, lying plugs-down across the seam."""
-    a = place(*load('baseplate_4x4'), t=(-2 * CELL, 0, 0))
-    b = place(*load('baseplate_4x4'), t=(2 * CELL, 0, 0))
-    clip = pose(*load('baseplate_clip'), [[1, 0, 0], [0, -1, 0], [0, 0, -1]], (0, 0, 5.0))
-    return [(*a, PLATE), (*b, PLATE), (*clip, GOLD)]
+def assembly(name, q=None):
+    """Render items for an assembly from assemblies.py, posed at motion parameter q."""
+    return [(*pose(*load(m.part), R, t), COLORS[m.color]) for m, R, t in ASSEMBLIES[name].poses(q)]
 
 
 def panel(items, az=-50, el=35, clip=None):
@@ -228,7 +194,7 @@ def compose(rows, out, px=0.25, gap=40):
 
 
 def img_base():
-    compose([[panel(baseplate_assembly(), az=-30, el=40),
+    compose([[panel(assembly('baseplates'), az=-30, el=40),
               panel([part('baseplate_clip')], az=-30, el=40)]], 'base.png')
 
 
@@ -245,15 +211,15 @@ def img_features():
 
 
 def img_mechanisms():
-    compose([[panel(switch_assembly(), az=-140, el=40), panel(tipper_assembly()), panel(paddle_assembly())]], 'mechanisms.png')
+    compose([[panel(assembly('switch'), az=-140, el=40), panel(assembly('tipper')), panel(assembly('paddle'))]], 'mechanisms.png')
 
 
 def img_lift():
-    asm = lift_assembly()
+    asm = assembly('lift')
     compose([[panel(asm, az=-35, el=25), panel(asm, az=145, el=25),
               panel(asm, az=0, el=12, clip=lambda V: V[:, 1] > 0),
-              panel([part('lift_base', LIFT_BLUE)], az=-35, el=40),
-              panel([part('lift_base', LIFT_BLUE)], az=-35, el=-40)]], 'lift.png')
+              panel([part('lift_base', 'lift_base')], az=-35, el=40),
+              panel([part('lift_base', 'lift_base')], az=-35, el=-40)]], 'lift.png')
 
 
 CATEGORIES = dict(base=img_base, track=img_track, features=img_features,

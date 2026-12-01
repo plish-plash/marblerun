@@ -9,6 +9,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from ..config import HU
+from ..assemblies import SWITCH, PADDLE, TIPPER
 from ..parts import features as FT, mechanisms as MC, track as TR
 
 h = 0.5        # voxel size, mm
@@ -99,10 +100,10 @@ def main():
     # switch: nose guidance, then the full push sequence
     bbs = MC.switch_tile().bbox; goals = {'left out': (-44, -36, 19), 'right out': (36, 44, 19)}
     for psi, lab in ((-MC.SW_SWING, 'nose left'), (MC.SW_SWING, 'nose right')):
-        run(f'switch {lab} (arms removed)', MC.switch_assembly(psi, tails=False), bbs, 120, [(0, 2, 31.4)], goals)
+        run(f'switch {lab} (arms removed)', SWITCH.sdf(psi, variant=True), bbs, 120, [(0, 2, 31.4)], goals)
     seed = (0, 2, 31.4)
     for psi in np.linspace(-MC.SW_SWING, MC.SW_SWING, 9):
-        ax, occ = field(MC.switch_assembly(psi), bbs)
+        ax, occ = field(SWITCH.sdf(psi), bbs)
         R = descend(ax, feasible(occ), [seed], (0.5, 121.5))
         idx = np.argwhere(R)
         if len(idx) == 0:
@@ -117,29 +118,18 @@ def main():
     run('hopper feed notch', f, bb, 80, [(80, 2, 31.4 + 8)], {'outlet': (-3, 3, 19)})
     # paddle tile (wheel removed) + wheel/tile interference over a full blade pitch
     f, bb = sb(MC.paddle_tile()); run('paddle tile (no wheel)', f, bb, 80, [(0, 2, 23.4 + 8)], {'outlet': (-3, 3, 19)})
-    ax, occ = field(f, bb); X, Y, Z = np.meshgrid(*ax, indexing='ij', sparse=True)
-    za = HU + (2 * HU - 0.6) / 2 + MC.PW_AX; fw = MC.paddle_wheel().sdf; worst = 0
+    ax, occ = field(f, bb); X, Y, Z = np.meshgrid(*ax, indexing='ij', sparse=True); worst = 0
     for ang in np.radians(np.arange(0, 72, 6)):
-        yy, zz = Y - 40, Z - za
-        wy, wz = yy * np.cos(ang) + zz * np.sin(ang), -yy * np.sin(ang) + zz * np.cos(ang)
-        worst = max(worst, int((occ & (np.broadcast_to(fw(wy, wz, X + 9.0), occ.shape) < -0.1)).sum()))
+        fw = PADDLE.sdf(ang, only='wheel')
+        worst = max(worst, int((occ & (np.broadcast_to(fw(X, Y, Z), occ.shape) < -0.1)).sum()))
     print(f'{"paddle wheel vs tile":34s} interfering voxels over a rotation: {worst}')
     # tipper
-    ff = MC.tipper_frame().sdf
-    lc3 = MC.tray_for(3)[0]; ft = MC.tray_sdf(lc3)[0]
-
-    def asm(th):
-        c, s = np.cos(th), np.sin(th)
-
-        def g(X, Y, Z):
-            yw, zw = Y - MC.TP_YP, Z - MC.TP_ZP
-            return np.minimum(ff(X, Y, Z), ft(X, yw * c - zw * s, yw * s + zw * c))
-        return g
+    asm = lambda th: TIPPER.sdf(th, only=['frame', 'tray'])
     bbt = (-31, 31, 0, 160, 0, 75)
-    ax, occf = field(ff, bbt); X, Y, Z = np.meshgrid(*ax, indexing='ij', sparse=True)
+    ax, occf = field(TIPPER.sdf(only='frame'), bbt); X, Y, Z = np.meshgrid(*ax, indexing='ij', sparse=True)
     for deg in (5.0, 9, 13, 17, 21):
-        th = np.radians(deg); c, s = np.cos(th), np.sin(th); yw, zw = Y - MC.TP_YP, Z - MC.TP_ZP
-        ov = int((occf & (np.broadcast_to(ft(X, yw * c - zw * s, yw * s + zw * c), occf.shape) < -0.15)).sum())
+        ft = TIPPER.sdf(np.radians(deg), only='tray')
+        ov = int((occf & (np.broadcast_to(ft(X, Y, Z), occf.shape) < -0.15)).sum())
         print(f'{"tipper tray vs frame at %4.1f deg" % deg:34s} interfering voxels: {ov}')
     ax, R = run('tipper at rest (tray holds ball)', asm(np.radians(5.0)), bbt, 160, [(0, 2, 39.4 + 8)], {'outlet': (-3, 3, 19)})
     idx = np.argwhere(R); far = idx[idx[:, 1].argmax()]
