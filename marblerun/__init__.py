@@ -18,7 +18,8 @@ Layout:
     catalog.py   the list of standard parts
     assemblies.py  parts posed together (mechanisms, lift, baseplates), shared by checks and renders
     checks/      geometry checks (lift simulation, ball clearance)
-    render.py    preview images (demo loop, one image per part category)
+    render.py    preview images (demo loop, one image per part category, quick looks)
+    probe.py     inspection: thin features, floor heights per cell, where a ball gets to
 """
 import os
 import time

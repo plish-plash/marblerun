@@ -174,6 +174,15 @@ python -m marblerun render         # regenerate every image in images/ (about 25
 python -m marblerun render demo    # just the demo loop; also prints its parts list
 python -m marblerun render track   # just one category: base, track, features, mechanisms or lift
 ```
+
+To inspect one part or assembly while changing it:
+```
+python -m marblerun render part switch --cut "y>56" --az -140   # quick look, written to cache/preview_switch.png
+python -m marblerun probe thin switch_tile        # anything thinner than 1.2 mm (--min to change)
+python -m marblerun probe floor vortex_funnel     # per cell: underside height and the lowest surface above it
+python -m marblerun probe ball vortex_funnel --seed 0,2,71.4   # how low a released ball gets, along Y
+```
+Names can be catalog parts or assemblies (switch, paddle, tipper, seesaw, lift, baseplates); `--q` poses an assembly's moving part. `render part` takes `--el` below 0 to look from underneath and `--cut` for a section.
 Each check prints PASS or FAIL with what it measured, and `check` exits with status 1 if anything fails. Run the checks for the parts you changed, then `render` so the images stay in sync. The category images and their assemblies are defined in [render.py](marblerun/render.py). Meshes are cached in `cache/`, and the cache is rebuilt automatically whenever the geometry code changes.
 
 ### How the code is organised
@@ -186,7 +195,7 @@ Each check prints PASS or FAIL with what it measured, and `check` exits with sta
 | [sdf.py](marblerun/sdf.py) | Shape primitives: boxes, rounded rectangles, pegs, sockets, channel profiles |
 | [registry.py](marblerun/registry.py) | `Shape`, the `@generator` decorator and the generator registry |
 | [mesh.py](marblerun/mesh.py) | Marching cubes and the STL writer |
-| [checks/](marblerun/checks/), [render.py](marblerun/render.py) | Geometry checks and preview images |
+| [checks/](marblerun/checks/), [render.py](marblerun/render.py), [probe.py](marblerun/probe.py) | Geometry checks, preview images, and inspection tools |
 
 Each part is a *signed distance function*: a function of (X, Y, Z) that is negative inside the solid. Unions, intersections and cuts are `min`/`max` combinations, and marching cubes turns the result into a mesh. Track parts share a frame: the inlet is at (0, 0) heading +Y, and the underside is at z = 0.
 

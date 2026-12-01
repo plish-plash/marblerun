@@ -10,6 +10,10 @@
     python -m marblerun check vortex switch          # named groups; suites: tracks, lift (--list for all)
     python -m marblerun render                       # regenerate every image in images/
     python -m marblerun render mechanisms            # one set: demo, base, track, features, mechanisms, lift
+    python -m marblerun render part switch --cut y>56   # quick look at a part or assembly (cache/preview_*.png)
+    python -m marblerun probe thin switch_tile       # features thinner than 1.2 mm
+    python -m marblerun probe floor vortex_funnel    # per cell, how high the underside could go
+    python -m marblerun probe ball vortex_funnel --seed 0,2,71.4   # where a released ball gets to
 """
 import argparse
 import sys
@@ -86,10 +90,27 @@ def main(argv=None):
     c.add_argument('names', nargs='*', help='suites (tracks, lift) or groups such as vortex, switch (default: all)')
     c.add_argument('-v', '--verbose', action='store_true', help='show step-by-step progress and timings')
     c.add_argument('--list', action='store_true', help='list the check groups and exit')
-    r = sub.add_parser('render', help='render preview images')
+    r = sub.add_parser('render', help='render preview images',
+                       description='Regenerate images/ (all, or one set), or "render part NAME" for a quick '
+                                   'look at one part or assembly, written to cache/preview_NAME.png.')
     r.add_argument('which', nargs='?', default='all',
-                   choices=['all', 'demo', 'base', 'track', 'features', 'mechanisms', 'lift'],
-                   help='one image set (default: all of images/)')
+                   choices=['all', 'demo', 'base', 'track', 'features', 'mechanisms', 'lift', 'part'],
+                   help='one image set (default: all of images/), or part')
+    r.add_argument('name', nargs='?', help='with part: a catalog part or an assembly (switch, tipper, lift, ...)')
+    r.add_argument('--az', type=float, default=-50, help='view azimuth, degrees (default -50)')
+    r.add_argument('--el', type=float, default=35, help='view elevation, degrees; negative looks from below (default 35)')
+    r.add_argument('--cut', help='keep one side of a plane for a section, e.g. y>0 or x<40')
+    r.add_argument('--q', type=float, help='assembly motion parameter (default: rest position)')
+    r.add_argument('--out', help='output PNG path (default: cache/preview_NAME.png)')
+    pr = sub.add_parser('probe', help='inspect one part or assembly',
+                        description='thin: features thinner than --min mm. floor: per cell, the top of the bottom '
+                                    'solid layer (how far the underside could be raised). ball: where a ball '
+                                    'released at --seed gets to, band by band along Y.')
+    pr.add_argument('mode', choices=['thin', 'floor', 'ball'])
+    pr.add_argument('name', help='a catalog part or an assembly (switch, tipper, ...)')
+    pr.add_argument('--min', type=float, default=1.2, help='thin: minimum thickness, mm (default 1.2)')
+    pr.add_argument('--seed', help='ball: release point x,y,z')
+    pr.add_argument('--q', type=float, help='assembly motion parameter (default: rest position)')
     a = ap.parse_args(argv)
 
     if a.cmd == 'list':
@@ -117,7 +138,25 @@ def main(argv=None):
         sys.exit(0 if ok else 1)
     elif a.cmd == 'render':
         from . import render
-        render.images(a.which)
+        if a.which == 'part':
+            if not a.name:
+                sys.exit('error: render part needs a part or assembly name')
+            render.preview(a.name, az=a.az, el=a.el, cut=a.cut, q=a.q, out=a.out)
+        else:
+            render.images(a.which)
+    elif a.cmd == 'probe':
+        from . import probe
+        try:
+            if a.mode == 'thin':
+                probe.thin(a.name, a.min, q=a.q)
+            elif a.mode == 'floor':
+                probe.floor(a.name)
+            else:
+                if not a.seed:
+                    sys.exit('error: probe ball needs --seed x,y,z')
+                probe.ball(a.name, tuple(float(v) for v in a.seed.split(',')), q=a.q)
+        except KeyError as e:
+            sys.exit(f'error: {e.args[0]}')
 
 
 if __name__ == '__main__':

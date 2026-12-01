@@ -233,3 +233,27 @@ def images(which='all'):
     for k, fn in CATEGORIES.items():
         if which in ('all', k):
             fn()
+
+
+# --- quick look -----------------------------------------------------------------
+def parse_cut(cut):
+    """'y>0' or 'x<40.5' -> clip function keeping the vertices that satisfy it (None for no cut)."""
+    if not cut:
+        return None
+    import re
+    m = re.fullmatch(r'\s*([xyz])\s*([<>])\s*(-?[\d.]+)\s*', cut)
+    if not m:
+        raise ValueError(f'cut must look like y>0 or x<40, not {cut!r}')
+    k = 'xyz'.index(m[1]); v = float(m[3])
+    return (lambda V: V[:, k] > v) if m[2] == '>' else (lambda V: V[:, k] < v)
+
+
+def preview(name, az=-50, el=35, cut=None, q=None, px=0.2, out=None):
+    """Render one catalog part or assembly to a PNG (default cache/preview_<name>.png) and return its path.
+    Negative el looks from below; cut keeps one side of a plane, e.g. 'y>0', for a section."""
+    items = assembly(name, q) if name in ASSEMBLIES else [part(name)]
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+    out = out or os.path.join(os.path.dirname(CACHE), f'preview_{name}.png')
+    render(items, out, az=az, el=el, px=px, clip=parse_cut(cut))
+    print(f'wrote {out}')
+    return out
