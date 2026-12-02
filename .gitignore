@@ -4,3 +4,5 @@ stl/
 cache/
 __pycache__/
 *.pyc
+# uv virtualenv
+.venv/
