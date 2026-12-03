@@ -1,4 +1,4 @@
-"""Moving parts (stl/mechanisms/): switch, paddle wheel, tipping bucket/seesaw.
+"""Moving parts (stl/mechanisms/): switch, paddle wheel, tipper (seesaw).
 
 Tiles use the track frame: inlet at (0, 0) heading +Y, underside at z = 0. The
 loose moving pieces are modelled in their own frames, given in each docstring.
@@ -86,7 +86,7 @@ def switch_rocker(tails: Annotated[bool, 'include the turnstile arms'] = True) -
 # --- axle -------------------------------------------------------------------
 @generator(folder='mechanisms')
 def axle_pin(length: Annotated[float, 'pin length, mm'] = 34.0) -> Shape:
-    """Pivot pin for the paddle wheel and the tipper trays. Prints flat side down."""
+    """Pivot pin for the paddle wheel. Prints flat side down."""
     def f(X, Y, Z):
         return mx(np.hypot(Y, Z - 1.5) - 1.9, -Z, np.abs(X) - length / 2,
                   (np.hypot(Y, Z - 1.5) - 1.9 + (np.abs(X) - length / 2 + 0.6)) * S2)
@@ -128,34 +128,62 @@ def paddle_wheel(blades: Annotated[int, 'number of blades'] = 5) -> Shape:
     return Shape(f, (-PW_TIP, PW_TIP, -PW_TIP, PW_TIP, 0, 18.0), 0.35)
 
 
-# --- tipping bucket and seesaw ----------------------------------------------
-TP_ZP, TP_YP = 40.2, 94.0          # pivot height / position in the frame
-TP_REST = np.radians(5.0)          # tray angle at rest
+# --- tipper (seesaw / tipping bucket) ----------------------------------------
+# The tray rocks on two knife-edge trunnions moulded onto its outer walls, which
+# sit in V-grooves in the frame walls; nothing crosses the marble channel. At
+# rest the tray leans back onto the block under its cups. When it tips, its
+# front corner lands on the frame floor (the dump stop) and its back end rises
+# in front of the inlet, so marbles arriving meanwhile wait there until it
+# returns. Every marble therefore goes through the tray.
+TP_L, TP_YP = 160.0, 94.0          # frame length; pivot position along Y
+TP_REST = np.radians(5.0)          # tray angle at rest (front down)
+TP_DUMP = np.radians(16.0)         # tray angle when dumped, set by the front corner meeting the floor
 TP_BACK, TP_FRONT = 67.2, 58.0     # tray length behind / ahead of the pivot
 TP_CUPX = 19.7                     # lateral position of the counterweight cups
+TP_IN = 38.5                       # inlet floor height where it meets the tray (y = 24)
+TP_GUARD = 4.0                     # extra wall height on the tray behind the pivot, where marbles drop in
+KE_HALF = np.radians(30.0)         # half angle of the knife edge
+KE_GROOVE = np.radians(45.0)       # half angle of the V-groove it sits in
+KE_R, KE_X = 2.2, 15.6             # trunnion nose radius; how far out it reaches (|x|)
+
+
+def _tp_floor(y):
+    """Frame floor under the tray: the outlet ramp, and the dump stop for the tray's front corner."""
+    return HU + 0.3 + 0.06 * (TP_L - y)
+
+
+# pivot height: at TP_DUMP the underside's front corner (y = TP_FRONT, z = -10) touches the floor
+TP_ZP = float(_tp_floor(TP_YP + TP_FRONT * np.cos(TP_DUMP) - 10 * np.sin(TP_DUMP))
+              + TP_FRONT * np.sin(TP_DUMP) + 10 * np.cos(TP_DUMP))
+
+
+def tray_point(y, z, th):
+    """World (y, z) in tipper_frame of the tray-frame point (y, z) with the tray at angle th."""
+    c, s = np.cos(th), np.sin(th)
+    return TP_YP + c * y + s * z, TP_ZP - s * y + c * z
 
 
 @generator(folder='mechanisms')
 def tipper_frame() -> Shape:
-    """1 x 4 cells, 5u / 1u. Carries a tipper tray on an axle_pin dropped into the two slots."""
-    L = 160.0; zin0 = 5 * HU - STEP; zin1 = 38.5
+    """1 x 4 cells, 5u / 1u. Carries a tipper_tray, whose trunnions drop into the two V-grooves."""
+    L = TP_L; zin0 = 5 * HU - STEP
     t5 = np.tan(TP_REST)
     stub_lo = TP_ZP - TP_FRONT * np.sin(TP_REST) - 8 * np.cos(TP_REST) + 4.0
+    cg, sg = np.cos(KE_GROOVE), np.sin(KE_GROOVE)
 
     def f(X, Y, Z):
         ax = np.abs(X)
-        fin = zin0 - (zin0 - zin1) * np.clip(Y, 0, 24) / 24.0
+        fin = zin0 - (zin0 - TP_IN) * np.clip(Y, 0, 24) / 24.0
         pillar = mx(ax - HALF_W, E - Y, Y - 24, -Z, Z - fin - WALL_H)
-        rail = TP_ZP - 10 * np.cos(TP_REST) - 0.25 + t5 * (TP_YP - 0.87 - Y)
+        rail = TP_ZP - 10 * np.cos(TP_REST) - 0.25 + t5 * (TP_YP - 10 * np.sin(TP_REST) - Y)
         block = mx(ax - 28.0, 23.5 - Y, Y - (TP_YP - 8), -Z, Z - rail)
-        walls = mx(ax - 16.1, (TP_YP - 8.5) - Y, Y - (L - E), -Z, Z - (TP_ZP + 6))
+        walls = mx(ax - 16.1, (TP_YP - 10) - Y, Y - (L - E), -Z, Z - (TP_ZP + 6))
         d = mn(pillar, block, walls)
-        fb = HU + 0.3 + 0.06 * (L - Y)
-        slot = mx(ax - 12.1, 24 - Y, Y - 154, fb - Z)
+        slot = mx(ax - 12.1, 24 - Y, Y - 154, _tp_floor(Y) - Z)
         inch = np.maximum(prof_open(X, Z - fin - CH_R), Y - 24.5)
         outch = np.maximum(prof_open(X, Z - (HU + 0.06 * (L - Y)) - CH_R), 24 - Y)
-        axs = np.minimum(np.hypot(Y - TP_YP, Z - TP_ZP) - 2.2, np.maximum(np.abs(Y - TP_YP) - 2.2, TP_ZP - Z))
-        d = np.maximum(d, -mn(slot, inch, outch, axs))
+        groove = mx(np.abs(Y - TP_YP) * cg - (Z - TP_ZP) * sg, 12.0 - ax)
+        d = np.maximum(d, -mn(slot, inch, outch, groove))
         stub = mx(6.0 - ax, ax - 10.0, 156 - Y, Y - (L - E), Z - (stub_lo + 8), (stub_lo - (ax - 6.0)) - Z)
         d = np.minimum(d, stub)
         return cut_sockets(d, X, Y, Z, [0.0], [20, 60, 100, 140])
@@ -164,17 +192,31 @@ def tipper_frame() -> Shape:
 
 def tray_sdf(lc):
     """Tray with counterweight cups at y = -lc. Frame: pivot axis = X axis
-    through the origin, +Y downstream. Returns (sdf, bbox)."""
+    through the origin (the knife-edge apex), +Y downstream. Returns (sdf, bbox).
+
+    The knife edges point straight down when the tray is halfway through its
+    swing, so they stay inside the grooves at both ends. Tilted that way they
+    still print without supports (faces within 41 degrees of vertical)."""
+    mid = (TP_REST + TP_DUMP) / 2
+    cm, sm = np.cos(mid), np.sin(mid)
+    ck, sk = np.cos(KE_HALF), np.sin(KE_HALF)
+    kc = KE_R / sk                      # nose centre above the apex
+    kt = kc - KE_R * sk                 # where the flanks meet the nose
+
     def f(X, Y, Z):
         ax = np.abs(X)
         inr = mx(ax - 11.1, -TP_BACK - Y, Y - TP_FRONT)
-        ear = np.where(np.abs(Y) < 6, 5.0, 0.0)
+        # walls: marble-centre height, taller behind the pivot where marbles drop in from the inlet,
+        # and up to the trunnion tops beside the pivot
+        ear = np.where(np.abs(Y) < 5, kc + KE_R, np.where(Y < -20, TP_GUARD, 0.0))
         chan = mx(inr, -10 - Z, Z - ear, -mx(ax - CH_R, -8 - Z))
         rc = np.hypot(ax - TP_CUPX, Y + lc)
         cup = mx(rc - 10.2, -10 - Z, Z + 2, CH_R - ax, -mx(rc - 8.6, -8 - Z))
-        hole = np.hypot(Y, Z) - 2.2
-        return np.maximum(np.minimum(chan, cup), -hole)
-    return f, (-30, 30, -TP_BACK, TP_FRONT, -10, 5)
+        u, v = cm * Y + sm * Z, -sm * Y + cm * Z           # tray frame turned to mid-swing
+        prof = mn(mx(np.abs(u) * ck - v * sk, v - kt), np.hypot(u, v - kc) - KE_R)
+        knife = mx(prof, CH_R - ax, ax - KE_X)
+        return mn(chan, cup, knife)
+    return f, (-30, 30, -TP_BACK, TP_FRONT, -10, kc + KE_R + 0.5)
 
 
 def tray_backheavy(lc, h=0.25):
@@ -201,14 +243,13 @@ def tray_for(n):
     return lc, dict(hold=float(c[-2]), trip=float(c[-1]), restoring=float(2 * lc + b), tray_g=float(mass))
 
 
-@generator(folder='mechanisms',
-           filename=lambda marbles: 'tipper_tray_2_seesaw' if marbles == 2 else f'tipper_tray_{marbles}')
-def tipper_tray(marbles: Annotated[int, 'marbles it holds before tipping (2 = seesaw)'] = 3) -> Shape:
+@generator(folder='mechanisms', filename=lambda marbles: f'tipper_tray_{marbles}')
+def tipper_tray(marbles: Annotated[int, 'marbles it takes to tip it (2 = seesaw)'] = 2) -> Shape:
     """Tray for tipper_frame, balanced to tip when the given number of marbles arrive.
 
-    3 holds two marbles and dumps on the third. 2 is the seesaw: it holds one
-    marble and releases both when the next arrives. The balance depends on
-    MARBLE_G and PLA in config.py.
+    2 (the default) is the seesaw: it holds one marble and releases both when
+    the next arrives. 3 makes a tipping bucket that holds two and dumps on the
+    third; 4 holds three. The balance depends on MARBLE_G and PLA in config.py.
     """
     if not 2 <= marbles <= 4:
         raise ValueError('marbles must be 2, 3 or 4 (the tray is only long enough for four)')

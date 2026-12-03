@@ -38,8 +38,7 @@ CATALOG = [
     ('paddle_tile',          'paddle_tile',    dict()),
     ('paddle_wheel',         'paddle_wheel',   dict()),
     ('tipper_frame',         'tipper_frame',   dict()),
-    ('tipper_tray_3',        'tipper_tray',    dict(marbles=3)),
-    ('tipper_tray_2_seesaw', 'tipper_tray',    dict(marbles=2)),
+    ('tipper_tray_2',        'tipper_tray',    dict(marbles=2)),
     ('axle_pin',             'axle_pin',       dict()),
     # lift
     ('lift_base',            'lift_base',      dict()),

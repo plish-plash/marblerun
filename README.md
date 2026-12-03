@@ -13,12 +13,12 @@ A modular marble run for 16 mm glass marbles, built on a 40 mm grid, with a moto
 | `track/`, `lift/` | 3 | 15 % | `lift_screw` (156 mm) and `lift_tower` (158 mm) need that much Z height. Use a brim on both. Print the screw upright. |
 | `base/`, `risers/` | 2 | 8-10 % | |
 | `features/`, `switch_tile` | 2 | 8-10 % | These are large solids and get heavy at higher infill. The vortex is about 285 cm³ gross. |
-| `switch_rocker`, `paddle_wheel`, tipper trays | any | any | These are thin enough to come out at 100 % infill anyway. Print them slowly. |
-| `axle_pin` | any | any | Print it flat side down. You need two, one for the paddle wheel and one for the tipper. |
+| `switch_rocker`, `paddle_wheel`, `tipper_tray` | any | any | These are thin enough to come out at 100 % infill anyway. Print them slowly. |
+| `axle_pin` | any | any | Print it flat side down. The paddle wheel needs one. |
 
 **Fit:** the peg/socket clearance is 0.2 mm radial. If pegs are tight, change `SOCK_R` in [marblerun/config.py](marblerun/config.py) and regenerate.
 
-**Tipper balance:** the tray balance assumes 16 mm glass marbles (about 5.4 g) and PLA. With steel balls or very different marbles the trip point moves. Set `MARBLE_G` (and `PLA` for the filament density) in [marblerun/config.py](marblerun/config.py) and regenerate the trays to move the cups.
+**Tipper balance:** the tray balance assumes 16 mm glass marbles (about 5.4 g) and PLA. With steel balls or very different marbles the trip point moves. Set `MARBLE_G` (and `PLA` for the filament density) in [marblerun/config.py](marblerun/config.py) and regenerate the tray to move the cups.
 
 ## How the system works
 
@@ -74,15 +74,14 @@ Straight track of any length and drop can be generated: see [Custom sizes](#cust
 | hopper | 3 × 2 | 4u / 1u, or pour in | Holds roughly a dozen marbles and releases them single file. |
 
 ### `mechanisms/`: moving parts
-![Switch, tipping bucket and paddle wheel, assembled](images/mechanisms.png)
+![Switch, seesaw and paddle wheel, assembled](images/mechanisms.png)
 
 | File | Footprint (cells) | Inlet / outlet | Notes |
 |---|---|---|---|
 | switch_tile + switch_rocker | 3 × 3 | 3u / 1u | Alternates marbles left and right. The outlets are one cell left and one cell right of the inlet line. |
 | paddle_tile + paddle_wheel | 1 × 2 | 3u / 1u | Marbles spin the wheel as they pass. |
-| tipper_frame + tipper_tray_3 | 1 × 4 | 5u / 1u | Tipping bucket. Keep the cells on either side of it free. |
-| tipper_frame + tipper_tray_2_seesaw | 1 × 4 | 5u / 1u | Seesaw |
-| axle_pin | | | Shared by the paddle wheel and the tipper. |
+| tipper_frame + tipper_tray_2 | 1 × 4 | 5u / 1u | Seesaw: holds one marble and releases both when the next arrives. Keep the cells on either side of it free. For a tipping bucket that waits for more marbles, see `tipper_tray` under [Custom sizes](#custom-sizes). |
+| axle_pin | | | For the paddle wheel |
 
 Assembly is described under [Mechanism assembly](#mechanism-assembly).
 
@@ -114,9 +113,8 @@ Assembly is described under [Mechanism assembly](#mechanism-assembly).
 
 - **Switch:** drop switch_rocker over the pin with the nose pointing uphill. It should swing freely. If it drags, ream the hole slightly. Each marble pushes a turnstile arm that flips the nose, so marbles alternate left and right. The switch needs marbles spaced about a second apart, which the lift provides.
 - **Paddle wheel:** push axle_pin through paddle_wheel and drop it into the two slots in paddle_tile.
-- **Tipping bucket:** push axle_pin through the two holes in the walls of tipper_tray_3. Drop it into the tipper_frame slots with the cups toward the inlet. Put one marble in each side cup as a counterweight. The tray holds two marbles against the gate and dumps them when the third arrives.
-- **Seesaw:** assemble it the same way as the tipping bucket, using tipper_tray_2_seesaw instead. It holds one marble until the next one arrives, then releases both.
-- A marble that arrives while a tray is tipped drops into the channel under the tray and rolls out normally.
+- **Seesaw:** drop tipper_tray_2 into tipper_frame with the cups toward the inlet, so the knife edges on its sides sit in the V-grooves in the frame walls. No axle is needed. Put one marble in each side cup as a counterweight. The tray holds one marble against the gate and dumps both when the next one arrives. A tray made with `--marbles 3` or `4` goes in the same frame and holds two or three.
+- While the tray is tipped, its raised back end blocks the inlet. A marble that arrives then waits on the inlet and rolls in when the tray comes back, so every marble goes through the tray.
 
 ## Demo loop
 
@@ -159,7 +157,7 @@ python -m marblerun make riser --help                              # options for
 | lift_riser | `--height` (u) | Lift footprint |
 | baseplate | `--width` `--length` (cells) | |
 | track_curve, track_merge | `--direction` / `--side` | left or right |
-| tipper_tray | `--marbles` | how many marbles it takes to tip it (2 = seesaw) |
+| tipper_tray | `--marbles` | How many marbles it takes to tip it: 2 (the seesaw, the default), 3 or 4. The frame is the same for all of them. |
 | axle_pin, paddle_wheel | `--length`, `--blades` | |
 
 Heights and drops accept fractions, but whole units keep everything on the height grid. Every `make` also takes `--name` (file name), `--out` (output folder instead of `stl/`) and `--voxel` (mesh resolution in mm: smaller is smoother but slower).
@@ -182,7 +180,7 @@ python -m marblerun probe thin switch_tile        # anything thinner than 1.2 mm
 python -m marblerun probe floor vortex_funnel     # per cell: underside height and the lowest surface above it
 python -m marblerun probe ball vortex_funnel --seed 0,2,71.4   # how low a released ball gets, along Y
 ```
-Names can be catalog parts or assemblies (switch, paddle, tipper, seesaw, lift, baseplates); `--q` poses an assembly's moving part. `render part` takes `--el` below 0 to look from underneath and `--cut` for a section.
+Names can be catalog parts or assemblies (switch, paddle, tipper, lift, baseplates); `--q` poses an assembly's moving part. `render part` takes `--el` below 0 to look from underneath and `--cut` for a section.
 Each check prints PASS or FAIL with what it measured, and `check` exits with status 1 if anything fails. Run the checks for the parts you changed, then `render` so the images stay in sync. The category images and their assemblies are defined in [render.py](marblerun/render.py). Meshes are cached in `cache/`, and the cache is rebuilt automatically whenever the geometry code changes.
 
 ### How the code is organised
@@ -191,7 +189,7 @@ Each check prints PASS or FAIL with what it measured, and `check` exits with sta
 | [config.py](marblerun/config.py) | Shared dimensions: grid, height unit, marble, track cross-section, peg/socket fit, marble mass. Changing one here changes every part. |
 | [parts/](marblerun/parts/) | The generators, one module per `stl/` folder. Part-specific dimensions (lift height `OUT_U`, screw pitch, motor pocket, switch and tipper geometry) are constants at the top of each module. |
 | [catalog.py](marblerun/catalog.py) | The standard set: file name, generator and parameters for each part `build` makes |
-| [assemblies.py](marblerun/assemblies.py) | Parts posed together: the switch, paddle wheel, tipper, seesaw, lift and joined baseplates. Each moving part's pose is a function of its motion (rocker angle, tray tilt, ...). The checks and the images both use these. |
+| [assemblies.py](marblerun/assemblies.py) | Parts posed together: the switch, paddle wheel, tipper, lift and joined baseplates. Each moving part's pose is a function of its motion (rocker angle, tray tilt, ...). The checks and the images both use these. |
 | [sdf.py](marblerun/sdf.py) | Shape primitives: boxes, rounded rectangles, pegs, sockets, channel profiles |
 | [registry.py](marblerun/registry.py) | `Shape`, the `@generator` decorator and the generator registry |
 | [mesh.py](marblerun/mesh.py) | Marching cubes and the STL writer |
