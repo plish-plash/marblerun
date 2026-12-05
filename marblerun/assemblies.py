@@ -21,7 +21,7 @@ from typing import Callable
 import numpy as np
 
 from .config import CELL, HU
-from .parts import lift as L, mechanisms as MC
+from .parts import features as FT, lift as L, mechanisms as MC
 
 
 @lru_cache(maxsize=None)
@@ -154,6 +154,19 @@ TIPPER = _tipper('tipper', 'tipper_tray_3')
 SEESAW = _tipper('seesaw', 'tipper_tray_2_seesaw')
 
 
+# --- hopper with its gate in (q = how far the gate is lifted out of its hole, mm) -
+def _gate_pose(lift):
+    # print frame: pin along +Y, thickness along +Z  ->  pin pointing down along -Z into the hole
+    R = np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0]])          # x -> x, y -> z, z -> y
+    return R, (0, FT.HG_Y - FT.HG_A, FT.HG_Z0 + lift)
+
+
+HOPPER = Assembly('hopper_gated', [
+    Placed('hopper', 'hopper', fixed()),
+    Placed('gate', 'hopper_gate', _gate_pose, 'moving'),
+], rest=0.0, motion=(0.0, FT.HG_TOP - FT.HG_Z0))
+
+
 # --- lift: base, tower and screw (q turns the screw) --------------------------
 LIFT = Assembly('lift', [
     Placed('base', 'lift_base', fixed(), 'lift_base'),
@@ -170,4 +183,4 @@ BASEPLATES = Assembly('baseplates', [
 ])
 
 
-ASSEMBLIES = {a.name: a for a in (SWITCH, PADDLE, TIPPER, SEESAW, LIFT, BASEPLATES)}
+ASSEMBLIES = {a.name: a for a in (SWITCH, PADDLE, TIPPER, SEESAW, HOPPER, LIFT, BASEPLATES)}

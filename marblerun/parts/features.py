@@ -91,6 +91,15 @@ def vortex_funnel() -> Shape:
 
 
 HP_FALL, HP_SIDE = 0.14, 0.03     # hopper tray slope toward the exit (+Y) and toward the left wall
+# hopper_gate: a square pin dropped into a hole in the exit lane floor, just past the
+# point where the diagonal wall closes the lane, so no marble can get round it
+HG_Y = 76.0           # hole centre (x = 0)
+HG_A = 2.0            # half side of the gate's square pin
+HG_CLR = 0.25         # clearance per side in the hole
+HG_Z0 = 2.5           # hole bottom; the gate rests on it
+HG_TOP = 48.0         # top of the gate handle, 8 mm above the hopper rim
+HG_HW, HG_HZ = 8.0, 28.0   # handle half width and the height where it starts (above a queued marble)
+HG_T = 2 * HG_A       # gate thickness (it prints flat)
 
 
 @generator(folder='features')
@@ -115,6 +124,26 @@ def hopper() -> Shape:
         tray = np.maximum(tray2, pz - Z)
         groove = np.maximum(prof_open(X, Z - (HU + HP_FALL * (80 - Y)) - CH_R), 40 - Y)
         notch = np.maximum(prof_open(X - 80, Z - (4 * HU - STEP) - CH_R), Y - 6)
-        d = np.maximum(body, -mn(tray, groove, notch))
+        hole = mx(np.abs(X) - HG_A - HG_CLR, np.abs(Y - HG_Y) - HG_A - HG_CLR, HG_Z0 - Z)
+        d = np.maximum(body, -mn(tray, groove, notch, hole))
         return cut_sockets(d, X, Y, Z, [0, 40, 80], [20, 60])
     return Shape(f, (-CELL / 2, 2.5 * CELL, 0, 80, 0, 40.0), 0.6)
+
+
+@generator(folder='features')
+def hopper_gate() -> Shape:
+    """Plug for the hopper's exit lane, so the hopper can hold marbles while you build.
+
+    Drop its pin into the square hole in the lane floor near the outlet; pull it out
+    to release the marbles. It prints flat: the pin runs along +Y from its tip at
+    y = 0, and the handle widens 45 degrees from the pin and stands 8 mm above the rim.
+    """
+    L = HG_TOP - HG_Z0; y0 = HG_HZ - HG_Z0
+
+    def f(X, Y, Z):
+        hw = np.clip(HG_A + (Y - y0), HG_A, HG_HW)       # half width: pin, then a 45 degree flare
+        prof = mx(np.abs(X) - hw, -Y, Y - L,
+                  (np.abs(X) - Y - HG_A + 0.8) * S2,        # chamfered tip, for an easy start in the hole
+                  np.hypot(np.maximum(np.abs(X) - HG_HW + 3, 0), np.maximum(Y - L + 3, 0)) - 3)   # rounded top
+        return mx(prof, -Z, Z - HG_T)
+    return Shape(f, (-HG_HW, HG_HW, 0, L, 0, HG_T), 0.2)

@@ -15,6 +15,7 @@ A modular marble run for 16 mm glass marbles, built on a 40 mm grid, with a moto
 | `features/`, `switch_tile` | 2 | 8-10 % | These are large solids and get heavy at higher infill. The vortex is about 285 cm³ gross. |
 | `switch_rocker`, `paddle_wheel`, tipper trays | any | any | These are thin enough to come out at 100 % infill anyway. Print them slowly. |
 | `axle_pin` | any | any | Print it flat side down. You need two, one for the paddle wheel and one for the tipper. |
+| `hopper_gate` | any | any | Print it flat. |
 
 **Fit:** the peg/socket clearance is 0.2 mm radial. If pegs are tight, change `SOCK_R` in [marblerun/config.py](marblerun/config.py) and regenerate.
 
@@ -65,13 +66,14 @@ Straight track of any length and drop can be generated: see [Custom sizes](#cust
 | track_merge_left / right | 2 × 3 | 3u / 1u | The main line runs straight through. The side inlet comes in from the left (or right) one row up, also at 3u. |
 
 ### `features/`: large effect pieces
-![Helix, vortex funnel (top and stepped underside) and hopper](images/features.png)
+![Helix, vortex funnel (top and stepped underside) and hopper; below, the hopper with its gate in, and the gate](images/features.png)
 
 | File | Footprint (cells) | Inlet / outlet | Notes |
 |---|---|---|---|
 | helix | 3 × 3 | 7u / 1u | Full 360° loop. The outlet is in line with the inlet, and the loop sits to the right. |
 | vortex_funnel | 3 × 3 | 8u / 1u | The inlet is on the left column and the outlet leaves from the middle column. Its underside is stepped: only the centre cell and the outlet cell reach the bottom, and the other seven cells are 5u up. Under those raised sockets, use risers 5u shorter (or leave them unsupported). Heights are still measured from the lowest underside. |
 | hopper | 3 × 2 | 4u / 1u, or pour in | Holds roughly a dozen marbles and releases them single file. |
+| hopper_gate | | | Turns the hopper into marble storage while you build. Drop its pin into the square hole in the exit lane, just before the outlet. Pull it out to let the marbles go. |
 
 ### `mechanisms/`: moving parts
 ![Switch, tipping bucket and paddle wheel, assembled](images/mechanisms.png)

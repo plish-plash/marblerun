@@ -207,7 +207,8 @@ def img_track():
 
 def img_features():
     compose([[panel([part('helix')]), panel([part('vortex_funnel')]),
-              panel([part('vortex_funnel')], az=-50, el=-30), panel([part('hopper')], az=200, el=40)]], 'features.png')
+              panel([part('vortex_funnel')], az=-50, el=-30), panel([part('hopper')], az=200, el=40)],
+             [panel(assembly('hopper_gated'), az=200, el=40), panel([part('hopper_gate')], az=-30, el=50)]], 'features.png')
 
 
 def img_mechanisms():

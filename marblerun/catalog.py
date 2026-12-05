@@ -32,6 +32,7 @@ CATALOG = [
     ('helix',                'helix',          dict()),
     ('vortex_funnel',        'vortex_funnel',  dict()),
     ('hopper',               'hopper',         dict()),
+    ('hopper_gate',          'hopper_gate',    dict()),
     # mechanisms
     ('switch_tile',          'switch_tile',    dict()),
     ('switch_rocker',        'switch_rocker',  dict()),

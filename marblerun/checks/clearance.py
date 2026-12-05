@@ -12,7 +12,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from . import Result, check
-from ..assemblies import SWITCH, PADDLE, TIPPER, SEESAW
+from ..assemblies import SWITCH, PADDLE, TIPPER, SEESAW, HOPPER
 from ..config import HU
 from ..parts import features as FT, mechanisms as MC, track as TR
 
@@ -157,8 +157,17 @@ def vortex(verbose):
 @check('hopper', 'tracks')
 def hopper(verbose):
     s = FT.hopper()
+    shut = HOPPER.sdf()
+    blocked = lambda name, seed: ball_run(name, shut, s.bbox, 80, seed, {'outlet': (OUT, False)})[0]
     return [outlet('far corner to outlet', s.sdf, s.bbox, 80, (84, 14, 34)),
-            outlet('feed notch to outlet', s.sdf, s.bbox, 80, (80, 2, 31.4 + 8))]
+            outlet('feed notch to outlet', s.sdf, s.bbox, 80, (80, 2, 31.4 + 8)),
+            # the gate must drop into its hole and lift straight out without touching the hopper
+            sweep_interference('gate vs hopper, inserting and lifting out', HOPPER.sdf(only='hopper'),
+                               lambda q: HOPPER.sdf(q, only='gate'), np.linspace(*HOPPER.motion, 12),
+                               (-10, 10, 72, 80, 0, 42), tol=0.05, h=0.2),
+            blocked('gate in: far corner held back', (84, 14, 34)),
+            blocked('gate in: feed notch held back', (80, 2, 31.4 + 8)),
+            blocked('gate in: marble beside the gate held back', (6, 66, 18))]
 
 
 # --- mechanisms -------------------------------------------------------------
