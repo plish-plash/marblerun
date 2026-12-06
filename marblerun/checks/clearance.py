@@ -8,11 +8,13 @@ for collisions with their frames through their range of motion.
 The helpers (field, feasible, descend, ball_run, sweep_interference) are
 reusable for new checks and for one-off probing.
 """
+from dataclasses import replace
+
 import numpy as np
 from scipy import ndimage as ndi
 
 from . import Result, check
-from ..assemblies import SWITCH, PADDLE, TIPPER, SEESAW, HOPPER
+from ..assemblies import SWITCH, PADDLE, TIPPER, HOPPER
 from ..config import HU
 from ..parts import features as FT, mechanisms as MC, track as TR
 
@@ -220,28 +222,51 @@ def paddle(verbose):
                                (-14, 14, 15, 65, 8, 60), h=0.5)]
 
 
-def _tray_checks(asm, verbose):
-    bb = (-31, 31, 0, 160, 0, 75)
-    frame_tray = lambda th: asm.sdf(th, only=['frame', 'tray'])
-    out = [sweep_interference('tray vs frame, rest to dumped', asm.sdf(only='frame'),
-                              lambda th: asm.sdf(th, only='tray'), np.radians([5.0, 9, 13, 17, 21]), bb, tol=0.15, h=0.5)]
-    r, ax, R = ball_run('at rest the tray holds the ball', frame_tray(np.radians(5.0)), bb, 160, (0, 2, 39.4 + 8),
-                        {'outlet': (OUT, False)})
+TP_BB = (-31, 31, 0, 160, 0, 75)
+
+
+def _furthest_y(ax, R):
     idx = np.argwhere(R)
-    if len(idx):
-        far = idx[idx[:, 1].argmax()]
-        r.detail += f'  [stops against the gate at y={ax[1][far[1]]:.1f}]'
-    out.append(r)
-    out.append(outlet('dumped (21 deg) releases the ball', frame_tray(np.radians(21.0)), bb, 160, (0, 120, 40)))
-    out.append(outlet('bypass channel under the tray', frame_tray(np.radians(5.0)), bb, 160, (0, 30, 16.2 + 8)))
-    return out
+    return float(ax[1][idx[:, 1].max()]) if len(idx) else None
 
 
 @check('tipper', 'tracks')
 def tipper(verbose):
-    return _tray_checks(TIPPER, verbose)
-
-
-@check('seesaw', 'tracks')
-def seesaw(verbose):
-    return _tray_checks(SEESAW, verbose)
+    rest, dump = TIPPER.motion
+    seed_in = (0, 2, MC.TP_IN + 0.9 + 8)
+    out = []
+    # every tray the generator makes (2 = the catalog seesaw) must swing clear, and rest on
+    # something at both ends of its swing (the block at rest, the floor when dumped)
+    for n in (2, 3, 4):
+        asm = replace(TIPPER, variants={'tray': ('tipper_tray', dict(marbles=n))})
+        frame, tray = asm.sdf(only='frame'), lambda th: asm.sdf(th, only='tray', variant=True)
+        out.append(sweep_interference(f'{n}-marble tray vs frame, rest to dumped', frame, tray,
+                                      np.linspace(rest, dump, 6), TP_BB, tol=0.15, h=0.5))
+        stops = [sweep_interference('', frame, tray, [th], TP_BB, tol=0.15, h=0.5).ok
+                 for th in (rest - np.radians(2), dump + np.radians(2))]
+        out.append(Result(f'{n}-marble tray has a rest stop and a dump stop', not any(stops),
+                          'tray meets the frame 2 deg beyond each end' if not any(stops) else
+                          f'tray swings free past {"rest" if stops[0] else "dumped"}'))
+    # the ball runs use the whole assembly, trunnions included
+    r, ax, R = ball_run('at rest the tray holds the ball at the gate', TIPPER.sdf(rest), TP_BB, 160, seed_in,
+                        {'outlet': (OUT, False)})
+    far = _furthest_y(ax, R)
+    wide = float(np.abs(ax[0][np.argwhere(R)[:, 0]]).max())
+    r.ok = r.ok and far is not None and far > 145 and wide < 12
+    r.detail += f'  [rolls to y={far:.1f} (the gate is at y=156), at most {wide:.1f} mm off centre]'
+    out.append(r)
+    yb, zb = MC.tray_point(-MC.TP_BACK + 8, 0, dump)
+    out.append(outlet('dumped, a ball from the back of the tray rolls out', TIPPER.sdf(dump), TP_BB, 160, (0, yb, zb)))
+    # while the tray is tipped, its raised back end must hold incoming marbles on the inlet
+    # (they must not get into the tray, or under it where it would come down on them)
+    _, zu = MC.tray_point(-MC.TP_BACK, -10, dump)
+    for th in np.linspace(rest, dump, 5)[1:]:
+        r, ax, R = ball_run(f'tray at {np.degrees(th):.1f} deg: incoming ball does not get through',
+                            TIPPER.sdf(th), TP_BB, 160, seed_in, {'outlet': (OUT, False)})
+        far = _furthest_y(ax, R)
+        if th == dump:
+            r.name = 'dumped: incoming ball waits on the inlet'
+            r.ok = r.ok and far is not None and far < 27
+            r.detail += f'  [stops at y={far:.1f}; gap under the tray end {zu - MC.TP_IN:.1f} mm]'
+        out.append(r)
+    return out

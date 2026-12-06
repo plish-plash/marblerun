@@ -137,21 +137,15 @@ PADDLE = Assembly('paddle', [
 ], rest=0.0, motion=(0.0, 2 * np.pi / 5))
 
 
-# --- tipper / seesaw: tray on its axle, tilted th (positive tips it forward) -
+# --- tipper: tray on its knife edges, tilted th (positive tips it forward) ----
 def _tray_pose(th):
     return rot_x(-th), (0, MC.TP_YP, MC.TP_ZP)
 
 
-def _tipper(name, tray):
-    return Assembly(name, [
-        Placed('frame', 'tipper_frame', fixed()),
-        Placed('tray', tray, _tray_pose, 'moving'),
-        Placed('axle', 'axle_pin', fixed((0, MC.TP_YP, MC.TP_ZP - 1.5)), 'axle'),
-    ], rest=MC.TP_REST, motion=(MC.TP_REST, np.radians(21.0)))
-
-
-TIPPER = _tipper('tipper', 'tipper_tray_3')
-SEESAW = _tipper('seesaw', 'tipper_tray_2_seesaw')
+TIPPER = Assembly('tipper', [
+    Placed('frame', 'tipper_frame', fixed()),
+    Placed('tray', 'tipper_tray_2', _tray_pose, 'moving'),
+], rest=MC.TP_REST, motion=(MC.TP_REST, MC.TP_DUMP))
 
 
 # --- hopper with its gate in (q = how far the gate is lifted out of its hole, mm) -
@@ -183,4 +177,4 @@ BASEPLATES = Assembly('baseplates', [
 ])
 
 
-ASSEMBLIES = {a.name: a for a in (SWITCH, PADDLE, TIPPER, SEESAW, HOPPER, LIFT, BASEPLATES)}
+ASSEMBLIES = {a.name: a for a in (SWITCH, PADDLE, TIPPER, HOPPER, LIFT, BASEPLATES)}
