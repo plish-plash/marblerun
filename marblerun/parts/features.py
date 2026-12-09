@@ -136,7 +136,9 @@ def stairs() -> Shape:
             fl = z - ST_TILT * (dx * e[0] + dy * e[1])
             if k == len(cells) - 1:
                 fl = fl + ST_FUNNEL * np.abs(dx)
-            body.append(mx(np.abs(dx) - (hw - E), np.abs(dy) - (hw - E), -Z, Z - z - ST_WALL_H))
+            # cell boxes overlap their neighbours by 1 mm (inside a wall, or under the higher
+            # floor at an open edge) so the block is one solid; the end gap is cut once, outside
+            body.append(mx(np.abs(dx) - (hw + 1), np.abs(dy) - (hw + 1), -Z, Z - z - ST_WALL_H))
             # pocket: half a wall in from shared edges, a whole wall from outer ones, and
             # carried across the edge into the next cell
             lo = [-hw + (ST_WALL if c[0] - hw < -hw + 1 else ST_WALL / 2),
@@ -151,7 +153,8 @@ def stairs() -> Shape:
         zin, zout = cells[0][2], HU
         inlet = mx(prof_open(X, Z - zin - CH_R), Y - ST_WALL - 1)
         outlet = mx(prof_open(X, Z - zout - CH_R), 3 * CELL - ST_WALL - 1 - Y)
-        d = np.maximum(mn(*body), -mn(*carve, inlet, outlet))
+        block = mx(-hw + E - X, X - (2 * CELL + hw - E), E - Y, Y - (3 * CELL - E))
+        d = np.maximum(np.maximum(mn(*body), block), -mn(*carve, inlet, outlet))
         return cut_sockets(d, X, Y, Z, [0, 40, 80], [20, 60, 100])
     return Shape(f, (-hw, 2 * CELL + hw, 0, 3 * CELL, 0, ST_IN * HU + ST_WALL_H), 0.5)
 
