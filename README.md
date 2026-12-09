@@ -73,7 +73,7 @@ Straight track of any length and drop can be generated: see [Custom sizes](#cust
 | vortex_funnel | 3 × 3 | 8u / 1u | The inlet is on the left column and the outlet leaves from the middle column. Its underside is stepped: only the centre cell and the outlet cell reach the bottom, and the other seven cells are 5u up. Under those raised sockets, use risers 5u shorter (or leave them unsupported). Heights are still measured from the lowest underside. |
 | hopper | 3 × 2 | 4u / 1u, or pour in | Holds roughly a dozen marbles and releases them single file. |
 | hopper_gate | | | Turns the hopper into marble storage while you build. Drop its pin into the square hole in the exit lane, just before the outlet. Pull it out to let the marbles go. |
-| stairs | 3 × 3 | 7u / 1u | Zigzag staircase with six square corners. The marble drops 6 mm into each corner, bounces off its wall and rolls away at 90° along the next lane. The outlet is in line with the inlet. The lanes run forward, right, forward, left across all three columns, forward, right and out. |
+| stairs | 3 × 3 | 5u / 1u | A block of nine flat stairs, one per cell, with walls between them. The marble crosses the bottom row, goes up the right column, back along the top row, into the centre and out through the left column, dropping about 3 mm at each cell edge. The inlet and outlet are in line on the left column, like the helix. The floors tilt 2.5% toward the next stair so a marble that stops rolls on. |
 
 ### `mechanisms/`: moving parts
 ![Switch, seesaw and paddle wheel, assembled](images/mechanisms.png)

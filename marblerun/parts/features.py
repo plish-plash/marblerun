@@ -90,62 +90,70 @@ def vortex_funnel() -> Shape:
     return Shape(f, (cx - RB - 3.5, cx + RB + 3.5, 0, 120, 0, zin0 + WALL_H), 0.6)
 
 
-# stairs: lanes joined by square corners. Each corner is a landing one riser below the
-# lane that runs into it, so the marble drops off the end of a lane, hits the far wall
-# of the landing and rolls away at 90 degrees along the next lane.
-ST_PATH = [(0, 0), (0, 20), (40, 20), (40, 60), (-40, 60), (-40, 100), (0, 100), (0, 120)]
-ST_RISER = 6.0        # drop at each landing, mm
-ST_IN = 7             # inlet height, u
-ST_CELLS = [(0, 20), (40, 20), (40, 60), (0, 60), (-40, 60), (-40, 100), (0, 100)]   # cells covered (each gets a socket)
+# stairs: a 3 x 3 block where every cell is one stair, a square pocket with a nearly flat
+# floor. The marble visits the cells in the order of ST_PATH (col, row), dropping
+# ST_RISER into each one across the full width of the shared edge. Interior walls stand
+# on every other cell edge, so it has to take the cells in turn.
+ST_PATH = [(0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (1, 2), (1, 1), (0, 1), (0, 2)]
+ST_IN = 5             # inlet height, u
+ST_TILT = 0.025       # each floor falls this much toward the next cell, so a stopped marble rolls on
+ST_FUNNEL = 0.08      # the last cell's floor also falls toward the outlet line from both sides
+ST_WALL = 3.0         # wall thickness, inside and out
+ST_WALL_H = 12.0      # wall height above the cell's floor
+ST_RISER = (ST_IN * HU - STEP - HU - ST_TILT * CELL * (len(ST_PATH) - 0.5)) / (len(ST_PATH) - 1)
 
 
-def stairs_floors():
-    """(start, end, direction, floor at start, slope) for each lane of the stairs.
+def stairs_cells():
+    """(centre, exit direction, floor height at the centre) for each stair, in order.
 
-    The lanes share the drop that the risers leave: inlet (7u) - outlet (1u) - risers,
-    spread evenly along the centreline."""
-    P = np.array(ST_PATH, float)
-    seg = np.diff(P, axis=0); lens = np.hypot(*seg.T)
-    slope = (ST_IN * HU - STEP - HU - ST_RISER * (len(seg) - 1)) / lens.sum()
-    lanes, z = [], ST_IN * HU - STEP
-    for k in range(len(seg)):
-        lanes.append((P[k], P[k + 1], seg[k] / lens[k], z, slope))
-        z -= slope * lens[k] + ST_RISER
-    return lanes
+    The floor falls ST_TILT along the exit direction. Each centre is one riser plus one
+    cell of tilt below the last, so every drop is at least ST_RISER."""
+    out, z = [], ST_IN * HU - STEP
+    for k, (i, j) in enumerate(ST_PATH):
+        c = np.array([i * CELL, j * CELL + CELL / 2])
+        nxt = np.array(ST_PATH[k + 1]) if k + 1 < len(ST_PATH) else np.array([i, j + 1])
+        out.append((c, (nxt - (i, j)).astype(float), z))
+        z -= ST_RISER + ST_TILT * CELL
+    return out
 
 
 @generator(folder='features')
 def stairs() -> Shape:
-    """3 x 3 cells, 7u / 1u. Zigzag staircase: six square corners, each a step down.
+    """3 x 3 cells, 5u / 1u. A block of nine flat stairs, one per cell, with walls between.
 
-    The inlet at (0, 0) and the outlet at (0, 120) are in line. The marble runs
-    forward, right, forward, left across the whole width, forward, right and out,
-    dropping 6 mm into each corner and bouncing off its wall into the next lane.
+    The inlet at (0, 0) and the outlet at (0, 120) are in line, on the left column. The
+    marble crosses the bottom row, climbs the right column, comes back along the top row,
+    spirals into the centre cell and leaves through the left column, dropping a few
+    millimetres at each cell edge.
     """
-    lanes = stairs_floors()
-    n = len(lanes)
+    cells = stairs_cells()
+    hw = CELL / 2
 
     def f(X, Y, Z):
         body, carve = [], []
-        for k, (a, b, d, z0, sl) in enumerate(lanes):
-            t = (X - a[0]) * d[0] + (Y - a[1]) * d[1]          # along the lane, from its start
-            u = -(X - a[0]) * d[1] + (Y - a[1]) * d[0]         # across it
-            L = np.hypot(*(b - a))
-            fl = z0 - sl * np.clip(t, -HALF_W, L + HALF_W)
-            # a track-width lane, carried past both ends to cover the landings' square walls
-            t0 = E if k == 0 else -HALF_W
-            t1 = L - E if k == n - 1 else L + HALF_W
-            body.append(mx(t0 - t, t - t1, np.abs(u) - HALF_W, -Z, Z - fl - WALL_H))
-            # channel: from the back wall of its own landing to the far wall of the next one
-            c0 = -1.0 if k == 0 else -CH_R
-            c1 = L + 1.0 if k == n - 1 else L + CH_R
-            carve.append(mx(prof_open(u, Z - fl - CH_R), c0 - t, t - c1))
-        d = np.maximum(mn(*body), -mn(*carve))
-        for sx, sy in ST_CELLS:
-            d = cut_sockets(d, X, Y, Z, [sx], [sy])
-        return d
-    top = ST_IN * HU - STEP + WALL_H
-    return Shape(f, (-1.5 * CELL, 1.5 * CELL, 0, 3 * CELL, 0, top + 1), 0.5)
+        for k, (c, e, z) in enumerate(cells):
+            dx, dy = X - c[0], Y - c[1]
+            fl = z - ST_TILT * (dx * e[0] + dy * e[1])
+            if k == len(cells) - 1:
+                fl = fl + ST_FUNNEL * np.abs(dx)
+            body.append(mx(np.abs(dx) - (hw - E), np.abs(dy) - (hw - E), -Z, Z - z - ST_WALL_H))
+            # pocket: half a wall in from shared edges, a whole wall from outer ones, and
+            # carried across the edge into the next cell
+            lo = [-hw + (ST_WALL if c[0] - hw < -hw + 1 else ST_WALL / 2),
+                  -hw + (ST_WALL if c[1] - hw < 1 else ST_WALL / 2)]
+            hi = [hw - (ST_WALL if c[0] + hw > 2 * CELL + hw - 1 else ST_WALL / 2),
+                  hw - (ST_WALL if c[1] + hw > 3 * CELL - 1 else ST_WALL / 2)]
+            if k < len(cells) - 1:
+                for a in (0, 1):
+                    if e[a] > 0: hi[a] = hw + ST_WALL / 2
+                    if e[a] < 0: lo[a] = -hw - ST_WALL / 2
+            carve.append(mx(lo[0] - dx, dx - hi[0], lo[1] - dy, dy - hi[1], fl - Z))
+        zin, zout = cells[0][2], HU
+        inlet = mx(prof_open(X, Z - zin - CH_R), Y - ST_WALL - 1)
+        outlet = mx(prof_open(X, Z - zout - CH_R), 3 * CELL - ST_WALL - 1 - Y)
+        d = np.maximum(mn(*body), -mn(*carve, inlet, outlet))
+        return cut_sockets(d, X, Y, Z, [0, 40, 80], [20, 60, 100])
+    return Shape(f, (-hw, 2 * CELL + hw, 0, 3 * CELL, 0, ST_IN * HU + ST_WALL_H), 0.5)
 
 
 HP_FALL, HP_SIDE = 0.14, 0.03     # hopper tray slope toward the exit (+Y) and toward the left wall

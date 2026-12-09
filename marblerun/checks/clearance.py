@@ -150,19 +150,17 @@ def roll(z, dz, y0, y1, v0, mu=0.0, dt=2e-5, tmax=3.0):
 
 @check('stairs', 'tracks')
 def stairs(verbose):
-    s = FT.stairs()
-    r, ax, R = ball_run('inlet to outlet, through every landing', s.sdf, s.bbox, 120, (0, 2, 55.4 + 8),
+    s = FT.stairs(); cells = FT.stairs_cells()
+    r, ax, R = ball_run('inlet to outlet', s.sdf, s.bbox, 120, (0, 2, cells[0][2] + MARBLE_R),
                         {'outlet': (OUT, True)})
-    # every landing must be visited: the ball reaches each corner's floor, one riser below the last
-    lanes = FT.stairs_floors()
+    # the walls must make it visit every stair: the ball reaches each cell at its own floor
     missed = []
-    for a, b, d, z0, sl in lanes[1:]:
-        i, j = np.searchsorted(ax[0], a[0]), np.searchsorted(ax[1], a[1])
-        zc = z0 + MARBLE_R
-        if not R[i - 2:i + 3, j - 2:j + 3, :np.searchsorted(ax[2], zc + 0.6)].any():
-            missed.append(f'({a[0]:.0f}, {a[1]:.0f})')
-    return [r, Result('ball drops onto all six landings', not missed,
-                      'all reached' if not missed else 'missed ' + ', '.join(missed))]
+    for c, e, z in cells:
+        i, j = np.searchsorted(ax[0], c[0]), np.searchsorted(ax[1], c[1])
+        if not R[i - 20:i + 21, j - 20:j + 21, :np.searchsorted(ax[2], z + MARBLE_R + 1.5)].any():
+            missed.append(f'({c[0]:.0f}, {c[1]:.0f})')
+    return [r, Result(f'ball lands on all {len(cells)} stairs', not missed,
+                      f'all reached, risers {FT.ST_RISER:.1f} mm' if not missed else 'missed ' + ', '.join(missed))]
 
 
 @check('wave', 'tracks')
