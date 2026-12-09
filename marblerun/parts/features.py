@@ -156,9 +156,11 @@ def stairs() -> Shape:
     return Shape(f, (-hw, 2 * CELL + hw, 0, 3 * CELL, 0, ST_IN * HU + ST_WALL_H), 0.5)
 
 
-HP_FALL, HP_SIDE = 0.14, 0.03     # hopper tray slope toward the exit (+Y) and toward the left wall
+HP_FALL = 0.14        # hopper tray slope toward the exit (+Y); none sideways
+HP_THROAT_Y = 76.5    # where the diagonal wall's ledge closes the exit lane
+HP_LEDGE = 8.0        # width of the ledge (half a marble) between the diagonal wall and the lane
 # hopper_gate: a square pin dropped into a hole in the exit lane floor, just past the
-# point where the diagonal wall closes the lane, so no marble can get round it
+# ledge that closes the lane, so no marble can get round it
 HG_Y = 76.0           # hole centre (x = 0)
 HG_A = 2.0            # half side of the gate's square pin
 HG_CLR = 0.25         # clearance per side in the hole
@@ -179,14 +181,17 @@ def hopper() -> Shape:
 
     def f(X, Y, Z):
         body = box(X, Y, Z, -CELL / 2 + E, 2.5 * CELL - E, E, 80 - E, 0, 40.0)
-        diag = (X - 9.5) * n[0] + (Y - 76.5) * n[1]
-        tray2 = mx(-CH_R - X, X - 96.5, 3.5 - Y, diag)
+        # The diagonal wall stops HP_LEDGE short of the lane; a straight ledge across the
+        # flow (y = HP_THROAT_Y) joins it to the lane's right wall. A marble coming down
+        # the diagonal ends up in the corner and has to roll sideways to join the lane.
+        # A marble going straight down the lane pushes it along the ledge, out of the
+        # way, rather than pinning it against the diagonal wall (which jammed pairs of
+        # marbles at the exit). The floor tilts only toward the exit, so nothing pushes
+        # the corner marble sideways into the lane ahead of the lane marble.
+        diag = (X - CH_R - HP_LEDGE) * n[0] + (Y - HP_THROAT_Y) * n[1]
+        tray2 = mx(-CH_R - X, X - 96.5, 3.5 - Y, diag, Y - HP_THROAT_Y)
         tray2 = np.minimum(tray2, mx(np.abs(X) - CH_R, Y - 81, 3.5 - Y))
-        # Tilt mostly toward the exit, only a little toward the left wall. A marble in
-        # the exit lane then pushes harder than one sliding down the diagonal wall, so
-        # when the two meet at the exit the lane marble usually wins instead of the
-        # pair wedging (the old 0.10 / 0.10 tilt balanced them almost exactly).
-        pz = HU + HP_FALL * (80 - Y) + HP_SIDE * (X + CH_R)
+        pz = HU + HP_FALL * (80 - Y)
         tray = np.maximum(tray2, pz - Z)
         groove = np.maximum(prof_open(X, Z - (HU + HP_FALL * (80 - Y)) - CH_R), 40 - Y)
         notch = np.maximum(prof_open(X - 80, Z - (4 * HU - STEP) - CH_R), Y - 6)
