@@ -96,7 +96,7 @@ def vortex_funnel() -> Shape:
 # on every other cell edge, so it has to take the cells in turn.
 ST_PATH = [(0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (1, 2), (1, 1), (0, 1), (0, 2)]
 ST_IN = 5             # inlet height, u
-ST_TILT = 0.025       # each floor falls this much toward the next cell, so a stopped marble rolls on
+ST_TILT = 0.04        # each floor falls this much toward the next cell, so a stopped marble rolls on
 ST_FUNNEL = 0.08      # the last cell's floor also falls toward the outlet line from both sides
 ST_WALL = 3.0         # wall thickness, inside and out
 ST_WALL_H = 12.0      # wall height above the cell's floor
