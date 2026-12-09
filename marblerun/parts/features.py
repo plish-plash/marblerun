@@ -95,8 +95,8 @@ def vortex_funnel() -> Shape:
 # ST_RISER into each one across the full width of the shared edge. Interior walls stand
 # on every other cell edge, so it has to take the cells in turn.
 ST_PATH = [(0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (1, 2), (1, 1), (0, 1), (0, 2)]
-ST_IN = 5             # inlet height, u
-ST_TILT = 0.04        # each floor falls this much toward the next cell, so a stopped marble rolls on
+ST_IN = 6             # inlet height, u
+ST_TILT = 0.03        # each floor falls this much toward the next cell, so a stopped marble rolls on
 ST_FUNNEL = 0.08      # the last cell's floor also falls toward the outlet line from both sides
 ST_WALL = 3.0         # wall thickness, inside and out
 ST_WALL_H = 12.0      # wall height above the cell's floor
@@ -119,7 +119,7 @@ def stairs_cells():
 
 @generator(folder='features')
 def stairs() -> Shape:
-    """3 x 3 cells, 5u / 1u. A block of nine flat stairs, one per cell, with walls between.
+    """3 x 3 cells, 6u / 1u. A block of nine flat stairs, one per cell, with walls between.
 
     The inlet at (0, 0) and the outlet at (0, 120) are in line, on the left column. The
     marble crosses the bottom row, climbs the right column, comes back along the top row,

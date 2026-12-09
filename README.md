@@ -73,7 +73,7 @@ Straight track of any length and drop can be generated: see [Custom sizes](#cust
 | vortex_funnel | 3 × 3 | 8u / 1u | The inlet is on the left column and the outlet leaves from the middle column. Its underside is stepped: only the centre cell and the outlet cell reach the bottom, and the other seven cells are 5u up. Under those raised sockets, use risers 5u shorter (or leave them unsupported). Heights are still measured from the lowest underside. |
 | hopper | 3 × 2 | 4u / 1u, or pour in | Holds roughly a dozen marbles and releases them single file. |
 | hopper_gate | | | Turns the hopper into marble storage while you build. Drop its pin into the square hole in the exit lane, just before the outlet. Pull it out to let the marbles go. |
-| stairs | 3 × 3 | 5u / 1u | A block of nine stairs, one per cell, with walls between them. The marble crosses the bottom row, goes up the right column, back along the top row, into the centre and out through the left column, dropping about 2 mm at each cell edge. The inlet and outlet are in line on the left column, like the helix. Each floor is a plane tilted 4% toward the next stair, so the marble keeps rolling between drops. |
+| stairs | 3 × 3 | 6u / 1u | A block of nine stairs, one per cell, with walls between them. The marble crosses the bottom row, goes up the right column, back along the top row, into the centre and out through the left column, dropping about 3.5 mm at each cell edge. The inlet and outlet are in line on the left column, like the helix. Each floor is a plane tilted 3% toward the next stair, so the marble keeps rolling between drops. |
 
 ### `mechanisms/`: moving parts
 ![Switch, seesaw and paddle wheel, assembled](images/mechanisms.png)
