@@ -159,8 +159,18 @@ def stairs(verbose):
         i, j = np.searchsorted(ax[0], c[0]), np.searchsorted(ax[1], c[1])
         if not R[i - 20:i + 21, j - 20:j + 21, :np.searchsorted(ax[2], z + MARBLE_R + 1.5)].any():
             missed.append(f'({c[0]:.0f}, {c[1]:.0f})')
+    # the voxel run ignores zero-thickness sheets (they mesh as walls), so probe each open
+    # edge directly: along the path, 4 mm above the higher floor, the field must stay clear
+    shut = []
+    for (c, e, z), _ in zip(cells, cells[1:]):
+        t = np.linspace(5, 35, 301)
+        P = c + np.outer(t, e)
+        if s.sdf(P[:, 0], P[:, 1], np.full_like(t, z + 4)).min() < 0.2:   # not a true distance; a sheet is 0
+            shut.append(f'({c[0]:.0f}, {c[1]:.0f})')
     return [r, Result(f'ball lands on all {len(cells)} stairs', not missed,
-                      f'all reached, risers {FT.ST_RISER:.1f} mm' if not missed else 'missed ' + ', '.join(missed))]
+                      f'all reached, risers {FT.ST_RISER:.1f} mm' if not missed else 'missed ' + ', '.join(missed)),
+            Result('every stair opens onto the next (no sheet across the edge)', not shut,
+                   'all open' if not shut else 'blocked after ' + ', '.join(shut))]
 
 
 @check('wave', 'tracks')

@@ -140,15 +140,16 @@ def stairs() -> Shape:
             # floor at an open edge) so the block is one solid; the end gap is cut once, outside
             body.append(mx(np.abs(dx) - (hw + 1), np.abs(dy) - (hw + 1), -Z, Z - z - ST_WALL_H))
             # pocket: half a wall in from shared edges, a whole wall from outer ones, and
-            # carried across the edge into the next cell
+            # carried across the edge 1 mm into the next pocket (meeting it exactly would leave a
+            # zero-thickness sheet across the opening, which meshes as a wall)
             lo = [-hw + (ST_WALL if c[0] - hw < -hw + 1 else ST_WALL / 2),
                   -hw + (ST_WALL if c[1] - hw < 1 else ST_WALL / 2)]
             hi = [hw - (ST_WALL if c[0] + hw > 2 * CELL + hw - 1 else ST_WALL / 2),
                   hw - (ST_WALL if c[1] + hw > 3 * CELL - 1 else ST_WALL / 2)]
             if k < len(cells) - 1:
                 for a in (0, 1):
-                    if e[a] > 0: hi[a] = hw + ST_WALL / 2
-                    if e[a] < 0: lo[a] = -hw - ST_WALL / 2
+                    if e[a] > 0: hi[a] = hw + ST_WALL / 2 + 1
+                    if e[a] < 0: lo[a] = -hw - ST_WALL / 2 - 1
             carve.append(mx(lo[0] - dx, dx - hi[0], lo[1] - dy, dy - hi[1], fl - Z))
         zin, zout = cells[0][2], HU
         inlet = mx(prof_open(X, Z - zin - CH_R), Y - ST_WALL - 1)
