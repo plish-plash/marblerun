@@ -201,14 +201,15 @@ def img_base():
 def img_track():
     p = lambda n: panel([part(n)])
     compose([[p('track_short_40'), p('track_straight_80'), p('track_straight_160'), p('track_steep_80')],
-             [p('track_curve_left'), p('track_curve_right'), p('track_wave_160'), p('track_stairs_80')],
+             [p('track_curve_left'), p('track_curve_right'), p('track_wave_160')],
              [p('track_merge_left'), p('track_merge_right')]], 'track.png')
 
 
 def img_features():
     compose([[panel([part('helix')]), panel([part('vortex_funnel')]),
               panel([part('vortex_funnel')], az=-50, el=-30), panel([part('hopper')], az=200, el=40)],
-             [panel(assembly('hopper_gated'), az=200, el=40), panel([part('hopper_gate')], az=-30, el=50)]], 'features.png')
+             [panel(assembly('hopper_gated'), az=200, el=40), panel([part('hopper_gate')], az=-30, el=50),
+              panel([part('stairs')], az=200, el=40)]], 'features.png')
 
 
 def img_mechanisms():

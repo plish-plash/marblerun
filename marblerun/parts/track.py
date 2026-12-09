@@ -87,12 +87,15 @@ def track_curve(direction: Annotated[Literal['right', 'left'], 'turn direction']
 
 
 # --- straights with shaped floors -------------------------------------------
-def shaped_tile(L, drop_u, floor_fn, wall=WALL_H, linear_top=False, extra=None, top_extra=0.0):
+def shaped_tile(L, drop_u, floor_fn, wall=WALL_H, linear_top=False, extra=None, top_extra=0.0, slope_fn=None):
     """Straight tile whose floor height is floor_fn(y, linear_floor).
 
     extra:      optional SDF unioned onto the body (towers, brackets, ...).
     linear_top: keep the wall top on the plain slope instead of following the floor.
     top_extra:  extra bounding-box height for floors that rise above the plain slope.
+    slope_fn:   dz/dy of the floor, for steep floors. The channel is then cut square to the
+                floor rather than vertically, so it keeps its full depth on a 45 degree flank,
+                and the walls are raised to keep their height measured square to the floor.
     Returns (sdf, bbox) so callers can add to it before wrapping it in a Shape.
     """
     rise = drop_u * HU - STEP
@@ -102,33 +105,63 @@ def shaped_tile(L, drop_u, floor_fn, wall=WALL_H, linear_top=False, extra=None, 
         yc = np.clip(Y, 0, L)
         lin = HU + rise * (1 - yc / L)
         floor = floor_fn(yc, lin)
-        top = (lin if linear_top else floor) + wall
-        body = mx(np.abs(X) - HALF_W, E - Y, Y - (L - E), -Z, Z - top)
+        c = 1.0 if slope_fn is None else 1 / np.hypot(1, slope_fn(yc))
+        top = (lin if linear_top else floor) + wall / c
+        body = mx(np.abs(X) - HALF_W, E - Y, Y - (L - E), -Z, (Z - top) * c)
         if extra is not None:
             body = np.minimum(body, extra(X, Y, Z))
-        d = np.maximum(body, -prof_open(X, Z - floor - CH_R))
+        d = np.maximum(body, -prof_open(X, (Z - floor) * c - CH_R))
         return cut_sockets(d, X, Y, Z, [0.0], ys)
     return f, (-HALF_W, HALF_W, 0, L, 0, HU + rise + wall + top_extra)
 
 
+def blended_polyline(pts, widths):
+    """Profile through the vertices pts [(y, z), ...] with each interior corner replaced by a
+    parabola of half width w (in y). Returns z(y) and dz/dy(y).
+
+    A parabolic corner suits a rolling ball: on a crest its curvature is greatest at the top,
+    where the ball is slowest, so the ball stays on the floor more easily than on a circular arc."""
+    P = np.asarray(pts, float)
+    m = np.diff(P[:, 1]) / np.diff(P[:, 0])
+    for i in range(1, len(P) - 1):
+        prev_end = P[i - 1, 0] + (widths[i - 2] if i > 1 else 0)
+        if P[i, 0] - widths[i - 1] < prev_end - 1e-9 or (i == len(P) - 2 and P[i, 0] + widths[i - 1] > P[-1, 0]):
+            raise ValueError(f'corner {i} overlaps its neighbour')
+    corners = [(P[i, 0], widths[i - 1], m[i] - m[i - 1]) for i in range(1, len(P) - 1)]
+
+    def z(y):
+        out = np.interp(y, P[:, 0], P[:, 1])
+        for yc, w, dm in corners:
+            u = y - yc
+            out = out + np.where(np.abs(u) < w, dm * ((u + w) ** 2 / (4 * w) - np.maximum(u, 0)), 0)
+        return out
+
+    def dz(y):
+        out = m[np.clip(np.searchsorted(P[:, 0], y) - 1, 0, len(m) - 1)]
+        for yc, w, dm in corners:
+            u = y - yc
+            out = out + np.where(np.abs(u) < w, dm * ((u + w) / (2 * w) - (u > 0)), 0)
+        return out
+    return z, dz
+
+
+# track_wave_160 floor: (y, z) vertices and the half width of each rounded corner.
+# It starts on the slope of a track_steep_80 (so there is no kink at the joint), dives
+# 45 degrees to 3 mm above the underside at y = 38, climbs to a crest about level with
+# the inlet at y = 79, dives again to 3 mm at y = 122 and rises to the outlet. The
+# corners are as tight as they can be while a marble rolling in from rest at the top of
+# a track_steep_80 stays on the floor over the crest (see `check wave`). The floor stays
+# 7.4 mm or more above the underside over the sockets at y = 20, 60, 100, 140.
+WAVE_PTS = [(0, 3 * HU - STEP), (12, 3 * HU - STEP - 12 * (3 * HU - STEP) / 80),
+            (40, -2.3), (78, 36.1), (116, 0.5), (144, 11.4), (160, HU)]
+WAVE_W = [12, 12, 26, 12, 14]
+wave_floor, wave_slope = blended_polyline(WAVE_PTS, WAVE_W)
+
+
 @generator(folder='track')
 def track_wave() -> Shape:
-    """1 x 4 cells, 3u / 1u. Two dips that speed marbles up and slow them down."""
-    f, bb = shaped_tile(160, 2, lambda y, lin: lin - 2.0 * (1 - np.cos(2 * np.pi * y / 80.0)))
-    return Shape(f, bb, 0.5)
-
-
-@generator(folder='track')
-def track_stairs() -> Shape:
-    """1 x 2 cells, 3u / 1u. Six clicking steps."""
-    n, riser_h = 6, 2.0
-    L = 80.0; rise = 2 * HU - STEP
-    tread = (rise - riser_h * (n - 1)) / L
-
-    def fl(y, lin):
-        k = np.clip(np.floor(y / (L / n)), 0, n - 1)
-        return HU + rise - tread * y - riser_h * k
-    f, bb = shaped_tile(L, 2, fl, wall=12.5, linear_top=True, top_extra=2.0)
+    """1 x 4 cells, 3u / 1u. Two deep dips: the marble dives 20 mm and climbs back to inlet height."""
+    f, bb = shaped_tile(160, 2, lambda y, lin: wave_floor(y), slope_fn=wave_slope, top_extra=6.0)
     return Shape(f, bb, 0.5)
 
 

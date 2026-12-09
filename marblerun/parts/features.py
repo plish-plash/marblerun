@@ -90,6 +90,64 @@ def vortex_funnel() -> Shape:
     return Shape(f, (cx - RB - 3.5, cx + RB + 3.5, 0, 120, 0, zin0 + WALL_H), 0.6)
 
 
+# stairs: lanes joined by square corners. Each corner is a landing one riser below the
+# lane that runs into it, so the marble drops off the end of a lane, hits the far wall
+# of the landing and rolls away at 90 degrees along the next lane.
+ST_PATH = [(0, 0), (0, 20), (40, 20), (40, 60), (-40, 60), (-40, 100), (0, 100), (0, 120)]
+ST_RISER = 6.0        # drop at each landing, mm
+ST_IN = 7             # inlet height, u
+ST_CELLS = [(0, 20), (40, 20), (40, 60), (0, 60), (-40, 60), (-40, 100), (0, 100)]   # cells covered (each gets a socket)
+
+
+def stairs_floors():
+    """(start, end, direction, floor at start, slope) for each lane of the stairs.
+
+    The lanes share the drop that the risers leave: inlet (7u) - outlet (1u) - risers,
+    spread evenly along the centreline."""
+    P = np.array(ST_PATH, float)
+    seg = np.diff(P, axis=0); lens = np.hypot(*seg.T)
+    slope = (ST_IN * HU - STEP - HU - ST_RISER * (len(seg) - 1)) / lens.sum()
+    lanes, z = [], ST_IN * HU - STEP
+    for k in range(len(seg)):
+        lanes.append((P[k], P[k + 1], seg[k] / lens[k], z, slope))
+        z -= slope * lens[k] + ST_RISER
+    return lanes
+
+
+@generator(folder='features')
+def stairs() -> Shape:
+    """3 x 3 cells, 7u / 1u. Zigzag staircase: six square corners, each a step down.
+
+    The inlet at (0, 0) and the outlet at (0, 120) are in line. The marble runs
+    forward, right, forward, left across the whole width, forward, right and out,
+    dropping 6 mm into each corner and bouncing off its wall into the next lane.
+    """
+    lanes = stairs_floors()
+    n = len(lanes)
+
+    def f(X, Y, Z):
+        body, carve = [], []
+        for k, (a, b, d, z0, sl) in enumerate(lanes):
+            t = (X - a[0]) * d[0] + (Y - a[1]) * d[1]          # along the lane, from its start
+            u = -(X - a[0]) * d[1] + (Y - a[1]) * d[0]         # across it
+            L = np.hypot(*(b - a))
+            fl = z0 - sl * np.clip(t, -HALF_W, L + HALF_W)
+            # a track-width lane, carried past both ends to cover the landings' square walls
+            t0 = E if k == 0 else -HALF_W
+            t1 = L - E if k == n - 1 else L + HALF_W
+            body.append(mx(t0 - t, t - t1, np.abs(u) - HALF_W, -Z, Z - fl - WALL_H))
+            # channel: from the back wall of its own landing to the far wall of the next one
+            c0 = -1.0 if k == 0 else -CH_R
+            c1 = L + 1.0 if k == n - 1 else L + CH_R
+            carve.append(mx(prof_open(u, Z - fl - CH_R), c0 - t, t - c1))
+        d = np.maximum(mn(*body), -mn(*carve))
+        for sx, sy in ST_CELLS:
+            d = cut_sockets(d, X, Y, Z, [sx], [sy])
+        return d
+    top = ST_IN * HU - STEP + WALL_H
+    return Shape(f, (-1.5 * CELL, 1.5 * CELL, 0, 3 * CELL, 0, top + 1), 0.5)
+
+
 HP_FALL, HP_SIDE = 0.14, 0.03     # hopper tray slope toward the exit (+Y) and toward the left wall
 # hopper_gate: a square pin dropped into a hole in the exit lane floor, just past the
 # point where the diagonal wall closes the lane, so no marble can get round it

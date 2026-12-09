@@ -25,7 +25,6 @@ CATALOG = [
     ('track_curve_right',    'track_curve',    dict(direction='right')),
     ('track_curve_left',     'track_curve',    dict(direction='left')),
     ('track_wave_160',       'track_wave',     dict()),
-    ('track_stairs_80',      'track_stairs',   dict()),
     ('track_merge_left',     'track_merge',    dict(side='left')),
     ('track_merge_right',    'track_merge',    dict(side='right')),
     # features
@@ -33,6 +32,7 @@ CATALOG = [
     ('vortex_funnel',        'vortex_funnel',  dict()),
     ('hopper',               'hopper',         dict()),
     ('hopper_gate',          'hopper_gate',    dict()),
+    ('stairs',               'stairs',         dict()),
     # mechanisms
     ('switch_tile',          'switch_tile',    dict()),
     ('switch_rocker',        'switch_rocker',  dict()),

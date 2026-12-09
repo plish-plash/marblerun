@@ -15,7 +15,7 @@ from scipy import ndimage as ndi
 
 from . import Result, check
 from ..assemblies import SWITCH, PADDLE, TIPPER, HOPPER
-from ..config import HU
+from ..config import HU, STEP, MARBLE_R
 from ..parts import features as FT, mechanisms as MC, track as TR
 
 h = 0.5        # voxel size, mm
@@ -120,20 +120,78 @@ def sweep_interference(name, fixed_sdf, moving, qs, bb, tol=0.1, h=0.4):
 
 
 # --- track ------------------------------------------------------------------
+G = 9810.0     # mm/s^2
+
+
+def roll(z, dz, y0, y1, v0, mu=0.0, dt=2e-5, tmax=3.0):
+    """Roll a 16 mm ball (solid sphere, no slip) along a floor profile z(y) from y0 at speed v0.
+
+    The ball centre follows the floor offset by its radius, square to the floor. mu is a
+    rolling-resistance coefficient: the loss per mm is mu times the normal force, so it is
+    larger in the dips. Returns dict(out=reached y1, y=centre y, v=speed, n=normal force / mg)
+    sampled along the run. A negative n means the ball would leave the floor there."""
+    ys = np.arange(y0, y1 + 1e-9, 0.05)
+    zs, sl = z(ys), dz(ys)
+    k = np.hypot(1, sl)
+    C = np.c_[ys - MARBLE_R * sl / k, zs + MARBLE_R / k]
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(C, axis=0).T))]
+    th = np.unwrap(np.arctan2(np.gradient(C[:, 1], s), np.gradient(C[:, 0], s)))
+    kap = np.gradient(th, s)                       # > 0 where the path turns upward (a dip)
+    S, V, t, log = 0.0, v0, 0.0, []
+    while t < tmax and 0 <= S < s[-1]:
+        a, kk = np.interp(S, s, th), np.interp(S, s, kap)
+        N = G * np.cos(a) + V * V * kk
+        log.append((np.interp(S, s, C[:, 0]), V, N / G))
+        V -= 5 / 7 * (G * np.sin(a) + mu * max(N, 0.0) * np.sign(V)) * dt
+        S += V * dt; t += dt
+    L = np.array(log)
+    return dict(out=S >= s[-1], y=L[:, 0], v=L[:, 1], n=L[:, 2])
+
+
 @check('stairs', 'tracks')
 def stairs(verbose):
-    f, bb = TR.track_stairs().sdf, TR.track_stairs().bbox
-    return [outlet('inlet to outlet', f, bb, 80, (0, 2, 23.4 + 8), goal=(-3, 3, 8 + 8 + 3))]
+    s = FT.stairs()
+    r, ax, R = ball_run('inlet to outlet, through every landing', s.sdf, s.bbox, 120, (0, 2, 55.4 + 8),
+                        {'outlet': (OUT, True)})
+    # every landing must be visited: the ball reaches each corner's floor, one riser below the last
+    lanes = FT.stairs_floors()
+    missed = []
+    for a, b, d, z0, sl in lanes[1:]:
+        i, j = np.searchsorted(ax[0], a[0]), np.searchsorted(ax[1], a[1])
+        zc = z0 + MARBLE_R
+        if not R[i - 2:i + 3, j - 2:j + 3, :np.searchsorted(ax[2], zc + 0.6)].any():
+            missed.append(f'({a[0]:.0f}, {a[1]:.0f})')
+    return [r, Result('ball drops onto all six landings', not missed,
+                      'all reached' if not missed else 'missed ' + ', '.join(missed))]
 
 
 @check('wave', 'tracks')
 def wave(verbose):
-    # the wave needs momentum over its crests, so check plain connectivity instead
+    # the wave needs momentum over its crest, so check plain connectivity of the channel...
     s = TR.track_wave(); ax, occ = field(s.sdf, s.bbox); F = feasible(occ)
-    lab, _ = ndi.label(F[:, np.searchsorted(ax[1], 1):np.searchsorted(ax[1], 159), :np.searchsorted(ax[2], 36)])
-    a = lab[np.searchsorted(ax[0], 0), 4, np.searchsorted(ax[2], 31.6)]
-    b = lab[np.searchsorted(ax[0], 0), -4, np.searchsorted(ax[2], 16.2)]
-    return [Result('inlet and outlet connected', bool(a == b and a > 0))]
+    lab, _ = ndi.label(F[:, np.searchsorted(ax[1], 1):np.searchsorted(ax[1], 159), :np.searchsorted(ax[2], 40)])
+    x0 = np.searchsorted(ax[0], 0)
+    near = lambda zf: slice(0, np.searchsorted(ax[2], zf + MARBLE_R + 3))       # ball heights on the floor
+    a = set(lab[x0, 4, near(3 * HU)].ravel()) - {0}                            # at the inlet end
+    b = set(lab[x0, -4, near(HU)].ravel()) - {0}                               # and at the outlet end
+    out = [Result('inlet and outlet connected', bool(a & b))]
+    # ...and roll a marble along the floor. It arrives from a track_steep_80 (3u drop over
+    # 80 mm), released at rest at its top: the slowest marble the wave is designed for.
+    # mu = 0.06 is a deliberately pessimistic rolling resistance; real losses are lower.
+    def entry(mu):
+        h = 3 * HU - STEP - mu * 2 * TR.CELL       # steep_80 drop, less its rolling loss
+        return np.sqrt(10 / 7 * G * (h + STEP))     # then the 0.6 mm step onto the wave
+    runs = {mu: roll(TR.wave_floor, TR.wave_slope, 0, 160, entry(mu), mu) for mu in (0.0, 0.03, 0.06)}
+    crest = lambda r: r['v'][(r['y'] > 60) & (r['y'] < 100)].min()
+    out.append(Result('from rest at the top of track_steep_80, it clears the crest', all(r['out'] for r in runs.values()),
+                      'crest speed ' + ', '.join(f'{crest(r):.0f}' for r in runs.values())
+                      + ' mm/s for rolling resistance ' + ' / '.join(f'{mu:g}' for mu in runs)))
+    r0 = runs[0.0]; i = r0['n'].argmin()
+    fast = roll(TR.wave_floor, TR.wave_slope, 0, 160, np.sqrt(entry(0) ** 2 + 10 / 7 * G * 2 * HU))
+    out.append(Result('at that speed it stays on the floor', r0['n'][i] >= 0,
+                      f'least normal force {r0["n"][i]:+.2f} g at y = {r0["y"][i]:.0f}, most {r0["n"].max():.1f} g '
+                      f'(in a dip); a marble 2u faster would hop at {fast["n"].min():+.2f} g'))
+    return out
 
 
 @check('merge', 'tracks')
